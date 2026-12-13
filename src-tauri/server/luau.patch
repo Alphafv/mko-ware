@@ -1,0 +1,764 @@
+diff --git a/Analysis/include/Luau/FileResolver.h b/Analysis/include/Luau/FileResolver.h
+index b43e203..9a698b7 100644
+--- a/Analysis/include/Luau/FileResolver.h
++++ b/Analysis/include/Luau/FileResolver.h
+@@ -12,6 +12,7 @@ namespace Luau
+ {
+ 
+ class AstExpr;
++class AstStatBlock;
+ 
+ using ModuleName = std::string;
+ 
+@@ -124,6 +125,11 @@ struct FileResolver
+         return std::nullopt;
+     }
+ 
++    virtual std::vector<ModuleName> getAdditionalDependencies(AstStatBlock* root)
++    {
++        return {};
++    }
++
+     virtual std::string getHumanReadableModuleName(const ModuleName& name) const
+     {
+         return name;
+diff --git a/Analysis/include/Luau/Frontend.h b/Analysis/include/Luau/Frontend.h
+index 699cd12..7677767 100644
+--- a/Analysis/include/Luau/Frontend.h
++++ b/Analysis/include/Luau/Frontend.h
+@@ -324,6 +324,7 @@ public:
+ 
+     std::function<void(const ModuleName& name, const ScopePtr& scope, bool forAutocomplete)> prepareModuleScope;
+     std::function<void(const ModuleName& name, std::string log)> writeJsonLog = {};
++    std::function<void(AstStatBlock*, AstNameTable&, Allocator&)> transformAst;
+ 
+     std::unordered_map<ModuleName, std::shared_ptr<SourceNode>> sourceNodes;
+     std::unordered_map<ModuleName, std::shared_ptr<SourceModule>> sourceModules;
+diff --git a/Analysis/include/Luau/TypeInfer.h b/Analysis/include/Luau/TypeInfer.h
+index 10c83cd..0dcb90c 100644
+--- a/Analysis/include/Luau/TypeInfer.h
++++ b/Analysis/include/Luau/TypeInfer.h
+@@ -232,7 +232,8 @@ struct TypeChecker
+         const AstArray<AstExpr*>& exprs,
+         bool substituteFreeForNil = false,
+         const std::vector<bool>& annotatedTypeArguments = {},
+-        const std::vector<std::optional<TypeId>>& expectedTypes = {}
++        const std::vector<std::optional<TypeId>>& expectedTypes = {},
++        TypePackId forwardedTail = nullptr
+     );
+ 
+     TypeId instantiateTypeParameters(
+diff --git a/Analysis/include/Luau/TypeUtils.h b/Analysis/include/Luau/TypeUtils.h
+index 530ecae..35801d7 100644
+--- a/Analysis/include/Luau/TypeUtils.h
++++ b/Analysis/include/Luau/TypeUtils.h
+@@ -33,6 +33,8 @@ enum class TypeContext
+     Condition,
+ };
+ 
++TypePackId getForwardedTypePack(const FunctionType* functionType);
++
+ bool inConditional(const TypeContext& context);
+ 
+ // sets the given type context to `Condition` and restores it to its original
+diff --git a/Analysis/src/AstUtils.cpp b/Analysis/src/AstUtils.cpp
+index ae68331..389e363 100644
+--- a/Analysis/src/AstUtils.cpp
++++ b/Analysis/src/AstUtils.cpp
+@@ -12,6 +12,24 @@ std::optional<TypeGuard> matchTypeGuard(AstExprBinary::Op op, AstExpr* left, Ast
+     if (op != AstExprBinary::CompareEq && op != AstExprBinary::CompareNe)
+         return std::nullopt;
+ 
++    {
++        AstExpr* propSide = left;
++        AstExpr* strSide = right;
++        if (right->is<AstExprIndexName>() && left->is<AstExprConstantString>())
++            std::swap(propSide, strSide);
++
++        auto* indexExpr = propSide->as<AstExprIndexName>();
++        auto* strExpr = strSide->as<AstExprConstantString>();
++        if (indexExpr && strExpr && indexExpr->index == "ClassName")
++        {
++            return TypeGuard{
++                true,
++                indexExpr->expr,
++                std::string(strExpr->value.data, strExpr->value.size),
++            };
++        }
++    }
++
+     if (right->is<AstExprCall>())
+         std::swap(left, right);
+ 
+diff --git a/Analysis/src/AutocompleteCore.cpp b/Analysis/src/AutocompleteCore.cpp
+index 9c127bf..9794889 100644
+--- a/Analysis/src/AutocompleteCore.cpp
++++ b/Analysis/src/AutocompleteCore.cpp
+@@ -1816,41 +1816,27 @@ static AutocompleteResult autocompleteExpression(
+     return {std::move(result), ancestry, context};
+ }
+ 
+-static std::optional<const ExternType*> getMethodContainingExternType(const ModulePtr& module, AstExpr* funcExpr)
++static std::vector<const ExternType*> getMethodContainingExternTypes(const ModulePtr& module, AstExpr* funcExpr)
+ {
+     AstExpr* parentExpr = nullptr;
+-    if (auto indexName = funcExpr->as<AstExprIndexName>())
+-    {
+-        parentExpr = indexName->expr;
+-    }
+-    else if (auto indexExpr = funcExpr->as<AstExprIndexExpr>())
+-    {
+-        parentExpr = indexExpr->expr;
+-    }
+-    else
+-    {
+-        return std::nullopt;
+-    }
+-
+-    auto parentIt = module->astTypes.find(parentExpr);
+-    if (!parentIt)
+-    {
+-        return std::nullopt;
+-    }
+-
+-    Luau::TypeId parentType = Luau::follow(*parentIt);
+-
+-    if (auto parentExternType = Luau::get<ExternType>(parentType))
+-    {
+-        return parentExternType;
+-    }
+-
+-    if (auto parentUnion = Luau::get<UnionType>(parentType))
+-    {
+-        return returnFirstNonnullOptionOfType<ExternType>(parentUnion);
+-    }
+-
+-    return std::nullopt;
++    if (auto index = funcExpr->as<AstExprIndexName>())
++        parentExpr = index->expr;
++    else if (auto index = funcExpr->as<AstExprIndexExpr>())
++        parentExpr = index->expr;
++    auto parent = parentExpr ? module->astTypes.find(parentExpr) : nullptr;
++    std::vector<const ExternType*> result;
++    if (!parent)
++        return result;
++    std::function<void(TypeId)> collect = [&](TypeId type) {
++        type = follow(type);
++        if (auto instance = get<ExternType>(type))
++            result.push_back(instance);
++        else if (auto variants = get<UnionType>(type))
++            for (auto variant : variants->options)
++                collect(variant);
++    };
++    collect(*parent);
++    return result;
+ }
+ 
+ static bool stringPartOfInterpString(const AstNode* node, Position position)
+@@ -1966,36 +1952,39 @@ static std::optional<AutocompleteEntryMap> autocompleteStringParams(
+             {
+                 return convertRequireSuggestionsToAutocompleteEntryMap(fileResolver->getRequireSuggestions(module->name, candidateString));
+             }
+-            if (std::optional<AutocompleteEntryMap> ret = callback(tag, getMethodContainingExternType(module, candidate->func), candidateString))
++            auto instances = getMethodContainingExternTypes(module, candidate->func);
++            if (tag == "Children" && instances.size() > 1)
+             {
+-                return ret;
++                AutocompleteEntryMap result;
++                for (auto instance : instances)
++                    if (auto entries = callback(tag, instance, candidateString))
++                        result.insert(entries->begin(), entries->end());
++                return result;
+             }
++            auto context = instances.empty() ? std::optional<const ExternType*>{} : instances.front();
++            if (auto ret = callback(tag, context, candidateString))
++                return ret;
+         }
+         return std::nullopt;
+     };
+ 
+-    auto followedId = Luau::follow(*it);
+-    if (auto functionType = Luau::get<FunctionType>(followedId))
+-    {
+-        return performCallback(functionType);
+-    }
+-
+-    if (auto intersect = Luau::get<IntersectionType>(followedId))
+-    {
+-        for (TypeId part : intersect->parts)
++    std::function<std::optional<AutocompleteEntryMap>(TypeId)> visit = [&](TypeId type) -> std::optional<AutocompleteEntryMap> {
++        type = follow(type);
++        if (auto function = get<FunctionType>(type))
++            return performCallback(function);
++        std::vector<TypeId> parts;
++        if (auto intersection = get<IntersectionType>(type))
++            parts.assign(intersection->parts.begin(), intersection->parts.end());
++        else if (auto variants = get<UnionType>(type))
++            parts.assign(variants->options.begin(), variants->options.end());
++        for (auto part : parts)
+         {
+-            part = follow(part);
+-            if (auto candidateFunctionType = Luau::get<FunctionType>(part))
+-            {
+-                if (std::optional<AutocompleteEntryMap> ret = performCallback(candidateFunctionType))
+-                {
+-                    return ret;
+-                }
+-            }
++            if (auto result = visit(part))
++                return result;
+         }
+-    }
+-
+-    return std::nullopt;
++        return std::nullopt;
++    };
++    return visit(*it);
+ }
+ 
+ static AutocompleteResult autocompleteWhileLoopKeywords(std::vector<AstNode*> ancestry)
+diff --git a/Analysis/src/ConstraintGenerator.cpp b/Analysis/src/ConstraintGenerator.cpp
+index 76c1dc7..1ca43e0 100644
+--- a/Analysis/src/ConstraintGenerator.cpp
++++ b/Analysis/src/ConstraintGenerator.cpp
+@@ -5381,7 +5381,7 @@ struct GlobalPrepopulator : AstVisitor
+         {
+             if (const AstExprGlobal* g = expr->as<AstExprGlobal>())
+             {
+-                if (!globalScope->lookup(g->name))
++                if (!globalScope->lookup(g->name) && !g->isExplicitGlobal)
+                     globalScope->globalsToWarn.insert(g->name.value);
+ 
+                 if (globalScope->bindings.find(g->name) == globalScope->bindings.end())
+diff --git a/Analysis/src/ConstraintSolver.cpp b/Analysis/src/ConstraintSolver.cpp
+index 2ed7da2..da41716 100644
+--- a/Analysis/src/ConstraintSolver.cpp
++++ b/Analysis/src/ConstraintSolver.cpp
+@@ -1637,6 +1637,46 @@ bool ConstraintSolver::tryDispatch(const FunctionCallConstraint& c, NotNull<cons
+         constraint->location
+     };
+ 
++    if (TypePackId forwarded = getForwardedTypePack(get<FunctionType>(fn)))
++    {
++        const auto* wrapper = get<FunctionType>(fn);
++        auto [parameters, _tail] = flatten(wrapper->argTypes);
++        if (argsHead.size() >= parameters.size())
++        {
++            TypePackId forwardedArgs = sliceTypePack(parameters.size(), argsPack, argsHead, argsTail, builtinTypes, NotNull{arena});
++            CloneState cs{builtinTypes};
++            TypeId specialized = shallowClone(fn, *arena, cs, true);
++            auto* specializedFn = getMutable<FunctionType>(specialized);
++            auto& generics = specializedFn->genericPacks;
++            generics.erase(std::remove(generics.begin(), generics.end(), forwarded), generics.end());
++            DenseHashMap<TypeId, TypeId> types;
++            DenseHashMap<TypePackId, TypePackId> packs;
++            packs[forwarded] = forwardedArgs;
++            Replacer replacer{NotNull{arena}, NotNull{&types}, NotNull{&packs}};
++            fn = replacer.substitute(specialized).value_or(fn);
++
++            for (size_t i = 0; i < parameters.size(); ++i)
++            {
++                if (!get<IntersectionType>(follow(argsHead[i])))
++                    continue;
++                std::vector<TypeId> options{parameters[i]};
++                if (const auto* unionType = get<UnionType>(follow(parameters[i])))
++                    options = unionType->options;
++                for (TypeId option : options)
++                {
++                    const auto* callback = get<FunctionType>(follow(option));
++                    if (!callback || follow(callback->argTypes) != forwarded)
++                        continue;
++                    auto resolved = resolver.resolveOverload(argsHead[i], forwardedArgs, constraint->location, true);
++                    auto [selected, _constraints, _retry] = resolved.getUnambiguousOverload();
++                    if (selected)
++                        argsHead[i] = *selected;
++                }
++            }
++            argsPack = arena->addTypePack(TypePack{argsHead, argsTail});
++        }
++    }
++
+     TypeId overloadToUse = fn;
+ 
+     // If the function we have is already a function type, then there's no
+@@ -1707,7 +1747,7 @@ bool ConstraintSolver::tryDispatch(const FunctionCallConstraint& c, NotNull<cons
+         //
+         // Our solution for now is, if there are no bounds on any
+         // generics, we do not store the resolved overload.
+-        bool hasNonTrivialSubstitution = false;
++        bool hasNonTrivialSubstitution = getForwardedTypePack(get<FunctionType>(follow(c.fn))) && !u2.genericPackSubstitutions.empty();
+         for (auto& [_, ty] : u2.genericSubstitutions)
+             if (auto ft = get<FreeType>(ty))
+                 hasNonTrivialSubstitution |= !is<NeverType>(follow(ft->lowerBound)) || !is<UnknownType>(follow(ft->upperBound));
+@@ -1859,6 +1899,20 @@ bool ConstraintSolver::tryDispatch(const FunctionCheckConstraint& c, NotNull<con
+     const std::vector<TypeId> expectedArgs = extendTypePack(*arena, builtinTypes, ftv->argTypes, c.callSite->args.size + typeOffset).head;
+     const std::vector<TypeId> argPackHead = flatten(argsPack).first;
+ 
++    if (getForwardedTypePack(get<FunctionType>(fn)))
++    {
++        size_t offset = flatten(ftv->argTypes).first.size();
++        for (size_t i = offset; i < argPackHead.size() && i < c.callSite->args.size + typeOffset; ++i)
++        {
++            AstExpr* expr = unwrapGroup(c.callSite->args.data[i - typeOffset]);
++            if (!expr->is<AstExprConstantBool>() && !expr->is<AstExprConstantString>())
++                continue;
++            TypeId ty = follow(argPackHead[i]);
++            if (const auto* free = get<FreeType>(ty); free && get<SingletonType>(follow(free->lowerBound)))
++                bind(constraint, ty, free->lowerBound);
++        }
++    }
++
+     for (size_t i = 0; i < c.callSite->args.size && i + typeOffset < expectedArgs.size() && i + typeOffset < argPackHead.size(); ++i)
+     {
+         TypeId expectedArgTy = follow(expectedArgs[i + typeOffset]);
+@@ -2045,6 +2099,18 @@ bool ConstraintSolver::tryDispatchHasIndexer(
+         return tryDispatchHasIndexer(recursionDepth, constraint, mt->table, indexType, resultType, seen);
+     else if (auto ct = get<ExternType>(subjectType))
+     {
++        if (auto strSingleton = get<SingletonType>(indexType))
++        {
++            if (auto strVal = get<StringSingleton>(strSingleton))
++            {
++                if (const Property* prop = lookupExternTypeProp(ct, strVal->value))
++                {
++                    bind(constraint, resultType, prop->readTy ? *prop->readTy : prop->type_DEPRECATED());
++                    return true;
++                }
++            }
++        }
++
+         if (auto indexer = ct->indexer)
+         {
+             unify(constraint, indexType, indexer->indexType);
+diff --git a/Analysis/src/FragmentAutocomplete.cpp b/Analysis/src/FragmentAutocomplete.cpp
+index b9912d0..c1e154f 100644
+--- a/Analysis/src/FragmentAutocomplete.cpp
++++ b/Analysis/src/FragmentAutocomplete.cpp
+@@ -1206,6 +1206,8 @@ std::pair<FragmentTypeCheckStatus, FragmentTypeCheckResult> typecheckFragment(
+         return {FragmentTypeCheckStatus::SkipAutocomplete, {}};
+ 
+     FragmentParseResult& parseResult = *tryParse;
++    if (frontend.transformAst)
++        frontend.transformAst(parseResult.root, *module->names, *parseResult.alloc);
+ 
+     if (isWithinComment(parseResult.commentLocations, fragmentEndPosition.value_or(cursorPos)))
+         return {FragmentTypeCheckStatus::SkipAutocomplete, {}};
+diff --git a/Analysis/src/Frontend.cpp b/Analysis/src/Frontend.cpp
+index 44bcd5b..17c0ffc 100644
+--- a/Analysis/src/Frontend.cpp
++++ b/Analysis/src/Frontend.cpp
+@@ -2689,6 +2689,22 @@ std::pair<SourceNode*, SourceModule*> Frontend::getSourceNode(const ModuleName&
+     if (!sourceModule)
+         sourceModule = std::make_shared<SourceModule>();
+ 
++    struct ExplicitGlobalFinder : AstVisitor
++    {
++        bool found = false;
++        bool visit(AstExprGlobal* global) override
++        {
++            found |= global->isExplicitGlobal;
++            return !found;
++        }
++    } explicitGlobals;
++    if (transformAst)
++    {
++        result.root->visit(&explicitGlobals);
++        if (sourceModule->root)
++            sourceModule->root->visit(&explicitGlobals);
++    }
++
+     *sourceModule = std::move(result);
+     sourceModule->environmentName = environmentName;
+ 
+@@ -2702,6 +2718,7 @@ std::pair<SourceNode*, SourceModule*> Frontend::getSourceNode(const ModuleName&
+             depIt->second->dependents.erase(sourceNode->name);
+     }
+ 
++    auto previousRequires = std::move(sourceNode->requireSet);
+     sourceNode->requireSet.clear();
+     sourceNode->requireLocations.clear();
+     sourceNode->dirtySourceModule = false;
+@@ -2715,6 +2732,11 @@ std::pair<SourceNode*, SourceModule*> Frontend::getSourceNode(const ModuleName&
+     for (const auto& [moduleName, location] : require.requireList)
+         sourceNode->requireSet.insert(moduleName);
+ 
++    if (previousRequires != sourceNode->requireSet || explicitGlobals.found)
++    {
++        sourceNode->setInvalidModuleDependency(true, false);
++        sourceNode->setInvalidModuleDependency(true, true);
++    }
+     sourceNode->requireLocations = require.requireList;
+ 
+     return {sourceNode.get(), sourceModule.get()};
+@@ -2762,6 +2784,9 @@ SourceModule Frontend::parse(const ModuleName& name, std::string_view src, const
+         sourceModule.mode = Mode::NoCheck;
+     }
+ 
++    if (transformAst)
++        transformAst(sourceModule.root, *sourceModule.names, *sourceModule.allocator);
++
+     sourceModule.name = name;
+     sourceModule.humanReadableName = fileResolver->getHumanReadableModuleName(name);
+ 
+diff --git a/Analysis/src/NonStrictTypeChecker.cpp b/Analysis/src/NonStrictTypeChecker.cpp
+index d29a7b8..6bf7c8d 100644
+--- a/Analysis/src/NonStrictTypeChecker.cpp
++++ b/Analysis/src/NonStrictTypeChecker.cpp
+@@ -736,7 +736,8 @@ struct NonStrictTypeChecker
+             return fresh;
+ 
+         TypeId fnTy = *originalCallTy;
+-        if (auto fn = get<FunctionType>(follow(fnTy)); fn && fn->isCheckedFunction)
++        const bool remoteTypeFunction = hasTag(fnTy, "RemoteTypeFunction");
++        if (auto fn = get<FunctionType>(follow(fnTy)); fn && (fn->isCheckedFunction || remoteTypeFunction))
+         {
+             // We know fn is a checked function, which means it looks like:
+             // (S1, ... SN) -> T &
+@@ -802,39 +803,49 @@ struct NonStrictTypeChecker
+                 return fresh;
+             }
+ 
+-            for (size_t i = 0; i < arguments.size() && (!FFlag::LuauNonStrictCallTypePacks || i < argumentCount); i++)
++            NotNull<Scope> scope{findInnermostScope(call->location)};
++            if (remoteTypeFunction)
+             {
+-                // For example, if the arg is "hi"
+-                // The actual arg type is string
+-                // The expected arg type is number
+-                // The type of the argument in the overload is ~number
+-                // We will compare arg and ~number
+-                AstExpr* arg = arguments[i];
+-                TypeId expectedArgType = argTypes[i];
+-                std::shared_ptr<const NormalizedType> norm = normalizer.normalize(expectedArgType);
+-                DefId def = dfg->getDef(arg);
+-                TypeId runTimeErrorTy;
+-                // If we're dealing with any, negating any will cause all subtype tests to fail
+-                // However, when someone calls this function, they're going to want to be able to pass it anything,
+-                // for that reason, we manually inject never into the context so that the runtime test will always pass.
+-                if (!norm)
+-                    reportError(NormalizationTooComplex{}, arg->location);
+-
+-                if (norm && get<AnyType>(norm->tops))
+-                    runTimeErrorTy = builtinTypes->neverType;
+-                else
+-                    runTimeErrorTy = getOrCreateNegation(expectedArgType);
+-                fresh.addContext(def, runTimeErrorTy);
++                for (size_t i = 0; i < arguments.size() && (!FFlag::LuauNonStrictCallTypePacks || i < argumentCount); i++)
++                {
++                    TypeId actualType = lookupType(arguments[i]);
++                    SubtypingResult result = subtyping.isSubtype(actualType, argTypes[i], scope);
++                    if (result.normalizationTooComplex)
++                        reportError(NormalizationTooComplex{}, arguments[i]->location);
++                    else if (!result.isSubtype && !result.isErrorSuppressing)
++                        reportError(CheckedFunctionCallError{argTypes[i], actualType, functionName, i}, arguments[i]->location);
++                }
++            }
++            else
++            {
++                for (size_t i = 0; i < arguments.size() && (!FFlag::LuauNonStrictCallTypePacks || i < argumentCount); i++)
++                {
++                    AstExpr* arg = arguments[i];
++                    TypeId expectedArgType = argTypes[i];
++                    std::shared_ptr<const NormalizedType> norm = normalizer.normalize(expectedArgType);
++                    DefId def = dfg->getDef(arg);
++                    TypeId runTimeErrorTy;
++                    if (!norm)
++                        reportError(NormalizationTooComplex{}, arg->location);
++
++                    if (norm && get<AnyType>(norm->tops))
++                        runTimeErrorTy = builtinTypes->neverType;
++                    else
++                        runTimeErrorTy = getOrCreateNegation(expectedArgType);
++                    fresh.addContext(def, runTimeErrorTy);
++                }
+             }
+ 
+             // Populate the context and now iterate through each of the arguments to the call to find out if we satisfy the types
+-            NotNull<Scope> scope{findInnermostScope(call->location)};
+-            for (size_t i = 0; i < arguments.size(); i++)
++            if (!remoteTypeFunction)
+             {
+-                AstExpr* arg = arguments[i];
+-                if (auto runTimeFailureType = willRunTimeError(arg, fresh, scope))
++                for (size_t i = 0; i < arguments.size(); i++)
+                 {
+-                    reportError(CheckedFunctionCallError{argTypes[i], *runTimeFailureType, functionName, i}, arg->location);
++                    AstExpr* arg = arguments[i];
++                    if (auto runTimeFailureType = willRunTimeError(arg, fresh, scope))
++                    {
++                        reportError(CheckedFunctionCallError{argTypes[i], *runTimeFailureType, functionName, i}, arg->location);
++                    }
+                 }
+             }
+             if (argumentCount < argTypes.size() && !hasVariadicTail)
+diff --git a/Analysis/src/RequireTracer.cpp b/Analysis/src/RequireTracer.cpp
+index 5b08883..04074b0 100644
+--- a/Analysis/src/RequireTracer.cpp
++++ b/Analysis/src/RequireTracer.cpp
+@@ -79,8 +79,14 @@ struct RequireTracer : AstVisitor
+             return expr->expr;
+         else if (AstExprIndexExpr* expr = node->as<AstExprIndexExpr>())
+             return expr->expr;
+-        else if (AstExprCall* expr = node->as<AstExprCall>(); expr && expr->self)
+-            return expr->func->as<AstExprIndexName>()->expr;
++        else if (AstExprCall* expr = node->as<AstExprCall>())
++        {
++            if (expr->self)
++                return expr->func->as<AstExprIndexName>()->expr;
++            if (auto global = expr->func->as<AstExprGlobal>(); global && global->name == "cloneref" && expr->args.size == 1)
++                return expr->args.data[0];
++            return nullptr;
++        }
+         else if (AstExprGroup* expr = node->as<AstExprGroup>())
+             return expr->expr;
+         else if (AstExprTypeAssertion* expr = node->as<AstExprTypeAssertion>())
+@@ -179,6 +185,8 @@ RequireTraceResult traceRequires(FileResolver* fileResolver, AstStatBlock* root,
+     RequireTracer tracer{result, fileResolver, currentModuleName};
+     root->visit(&tracer);
+     tracer.process(limits);
++    for (const auto& dependency : fileResolver->getAdditionalDependencies(root))
++        result.requireList.push_back({dependency, root->location});
+     return result;
+ }
+ 
+diff --git a/Analysis/src/Simplify.cpp b/Analysis/src/Simplify.cpp
+index 527792e..784f122 100644
+--- a/Analysis/src/Simplify.cpp
++++ b/Analysis/src/Simplify.cpp
+@@ -186,7 +186,10 @@ Relation relateTableToExternType(const TableType* table, const ExternType* cls,
+         if (auto propInExternType = lookupExternTypeProp(cls, name))
+         {
+             // If either of these properties are disjoint read-write or write-only, bail.
+-            if (!(prop.isReadOnly() || prop.isShared()) || !(propInExternType->isReadOnly() || propInExternType->isShared()))
++            bool knownInstanceName = name == "Name" && hasTag(*propInExternType, "@sourcemap-generated") &&
++                propInExternType->readTy && get<SingletonType>(follow(*propInExternType->readTy));
++            if (!(prop.isReadOnly() || prop.isShared()) ||
++                (!(propInExternType->isReadOnly() || propInExternType->isShared()) && !knownInstanceName))
+                 return Relation::Intersects;
+             // For all examples, consider:
+             //
+diff --git a/Analysis/src/ToString.cpp b/Analysis/src/ToString.cpp
+index 9a67d67..4dcf749 100644
+--- a/Analysis/src/ToString.cpp
++++ b/Analysis/src/ToString.cpp
+@@ -953,10 +953,13 @@ struct TypeStringifier
+         std::vector<ElementResult> results = {};
+         size_t resultsLength = 0;
+         bool lengthLimitHit = false;
++        DenseHashSet<std::string> externNames;
+ 
+         for (auto el : &uv)
+         {
+             el = follow(el);
++            if (auto externType = get<ExternType>(el); externType && !externNames.try_insert(externType->name))
++                continue;
+ 
+             if (state.opts.useQuestionMarks && isNil(el))
+             {
+diff --git a/Analysis/src/TypeInfer.cpp b/Analysis/src/TypeInfer.cpp
+index 4a7a61c..349fb89 100644
+--- a/Analysis/src/TypeInfer.cpp
++++ b/Analysis/src/TypeInfer.cpp
+@@ -673,6 +673,28 @@ static std::optional<Predicate> tryGetTypeGuardPredicate(const AstExprBinary& ex
+     AstExpr* left = expr.left;
+     AstExpr* right = expr.right;
+ 
++    {
++        AstExpr* propSide = left;
++        AstExpr* strSide = right;
++        if (right->is<AstExprIndexName>() && left->is<AstExprConstantString>())
++            std::swap(propSide, strSide);
++
++        auto* indexExpr = propSide->as<AstExprIndexName>();
++        auto* strExpr = strSide->as<AstExprConstantString>();
++        if (indexExpr && strExpr && indexExpr->index == "ClassName")
++        {
++            Name ssval(strExpr->value.data, strExpr->value.size);
++            std::optional<LValue> lvalue = tryGetLValue(*indexExpr->expr);
++            if (lvalue)
++            {
++                Predicate predicate{TypeGuardPredicate{std::move(*lvalue), expr.location, std::move(ssval), true}};
++                if (expr.op == AstExprBinary::Op::CompareNe)
++                    return NotPredicate{{std::move(predicate)}};
++                return predicate;
++            }
++        }
++    }
++
+     if (left->as<AstExprConstantString>())
+         std::swap(left, right);
+ 
+@@ -1944,7 +1966,7 @@ WithPredicate<TypeId> TypeChecker::checkExpr(const ScopePtr& scope, const AstExp
+     WithPredicate<TypeId> result;
+ 
+     if (auto a = expr.as<AstExprGroup>())
+-        result = checkExpr(scope, *a->expr, expectedType);
++        result = checkExpr(scope, *a->expr, expectedType, forceSingleton);
+     else if (expr.is<AstExprConstantNil>())
+         result = WithPredicate{nilType};
+     else if (const AstExprConstantBool* bexpr = expr.as<AstExprConstantBool>())
+@@ -3539,7 +3561,7 @@ TypeId TypeChecker::checkLValueBinding(const ScopePtr& scope, const AstExprGloba
+ 
+     // If we're in strict mode, we want to report defining a global as an error,
+     // but still add it to the bindings, so that autocomplete includes it in completions.
+-    if (!isNonstrictMode())
++    if (!isNonstrictMode() && !expr.isExplicitGlobal)
+         reportError(TypeError{expr.location, UnknownSymbol{std::move(name), UnknownSymbol::Binding}});
+ 
+     return result;
+@@ -3607,6 +3629,8 @@ TypeId TypeChecker::checkLValueBinding(const ScopePtr& scope, const AstExprIndex
+     {
+         if (const Property* prop = lookupExternTypeProp(lhsExternType, name))
+         {
++            if (ctx == ValueContext::LValue && prop->writeTy)
++                return *prop->writeTy;
+             return prop->type_DEPRECATED();
+         }
+ 
+@@ -3666,6 +3690,8 @@ TypeId TypeChecker::checkLValueBinding(const ScopePtr& scope, const AstExprIndex
+         {
+             if (const Property* prop = lookupExternTypeProp(exprExternType, value->value.data))
+             {
++                if (ctx == ValueContext::LValue && prop->writeTy)
++                    return *prop->writeTy;
+                 return prop->type_DEPRECATED();
+             }
+ 
+@@ -4593,7 +4619,11 @@ WithPredicate<TypePackId> TypeChecker::checkExprPackHelper(const ScopePtr& scope
+ 
+         std::vector<std::optional<TypeId>> expectedTypes = getExpectedTypesForCall(overloads, expr.args.size, expr.self);
+ 
+-        WithPredicate<TypePackId> argListResult = checkExprList(scope, expr.location, expr.args, false, {}, expectedTypes);
++        TypePackId forwardedTail = nullptr;
++        if (const auto* instantiated = get<FunctionType>(follow(actualFunctionType));
++            instantiated && getForwardedTypePack(get<FunctionType>(follow(functionType))))
++            forwardedTail = flatten(instantiated->argTypes).second.value_or(nullptr);
++        WithPredicate<TypePackId> argListResult = checkExprList(scope, expr.location, expr.args, false, {}, expectedTypes, forwardedTail);
+         TypePackId argPack = argListResult.type;
+ 
+         if (get<ErrorTypePack>(argPack))
+@@ -5030,7 +5060,8 @@ WithPredicate<TypePackId> TypeChecker::checkExprList(
+     const AstArray<AstExpr*>& exprs,
+     bool substituteFreeForNil,
+     const std::vector<bool>& annotatedTypeArguments,
+-    const std::vector<std::optional<TypeId>>& expectedTypes
++    const std::vector<std::optional<TypeId>>& expectedTypes,
++    TypePackId forwardedTail
+ )
+ {
+     bool uninhabitable = false;
+@@ -5049,14 +5080,22 @@ WithPredicate<TypePackId> TypeChecker::checkExprList(
+     TypePack* tp = getMutable<TypePack>(pack);
+ 
+     size_t lastIndex = exprs.size - 1;
+-    tp->head.reserve(lastIndex);
++    bool expandsLast = exprs.data[lastIndex]->is<AstExprCall>() || exprs.data[lastIndex]->is<AstExprVarargs>();
++    tp->head.resize(exprs.size - (expandsLast ? 1 : 0));
++    size_t forwardedOffset = forwardedTail && expectedTypes.size() <= exprs.size ? expectedTypes.size() : 0;
+ 
+     Unifier state = mkUnifier(scope, location);
+ 
+     std::vector<TxnLog> inverseLogs;
+ 
+-    for (size_t i = 0; i < exprs.size; ++i)
++    for (size_t step = 0; step < exprs.size; ++step)
+     {
++        size_t i = (step + forwardedOffset) % exprs.size;
++        if (forwardedOffset && i == 0)
++        {
++            std::vector<TypeId> forwarded(tp->head.begin() + std::min(forwardedOffset, tp->head.size()), tp->head.end());
++            unify(forwardedTail, addTypePack(TypePack{std::move(forwarded), tp->tail}), scope, location);
++        }
+         AstExpr* expr = exprs.data[i];
+         std::optional<TypeId> expectedType = i < expectedTypes.size() ? expectedTypes[i] : std::nullopt;
+ 
+@@ -5085,11 +5124,12 @@ WithPredicate<TypePackId> TypeChecker::checkExprList(
+         }
+         else
+         {
+-            auto [type, exprPredicates] = checkExpr(scope, *expr, expectedType);
++            auto [type, exprPredicates] = checkExpr(scope, *expr, expectedType, forwardedOffset && i >= forwardedOffset);
+             insert(exprPredicates);
+ 
+             if (get<NeverType>(type))
+             {
++                tp->head[i] = type;
+                 // f(), g() where f() returns (never, string) or (string, never) means this whole TypePackId is uninhabitable, so return (never,
+                 // ...never)
+                 uninhabitable = true;
+@@ -5116,7 +5156,7 @@ WithPredicate<TypePackId> TypeChecker::checkExprList(
+                 state.log.commit();
+             }
+ 
+-            tp->head.push_back(actualType);
++            tp->head[i] = actualType;
+         }
+     }
+ 
+@@ -6512,6 +6552,21 @@ void TypeChecker::resolve(const OrPredicate& orP, RefinementMap& refis, const Sc
+     resolve(orP.lhs, rightRefis, scope, !sense);
+     resolve(orP.rhs, rightRefis, scope, sense, true); // :(
+ 
++    for (auto it = leftRefis.begin(); it != leftRefis.end();)
++    {
++        if (rightRefis.find(it->first) == rightRefis.end())
++            it = leftRefis.erase(it);
++        else
++            ++it;
++    }
++    for (auto it = rightRefis.begin(); it != rightRefis.end();)
++    {
++        if (leftRefis.find(it->first) == leftRefis.end())
++            it = rightRefis.erase(it);
++        else
++            ++it;
++    }
++
+     merge(refis, leftRefis);
+     merge(refis, rightRefis);
+ }
+diff --git a/Analysis/src/TypeUtils.cpp b/Analysis/src/TypeUtils.cpp
+index d8c4766..1a5a75c 100644
+--- a/Analysis/src/TypeUtils.cpp
++++ b/Analysis/src/TypeUtils.cpp
+@@ -20,6 +20,28 @@ LUAU_FASTFLAGVARIABLE(LuauDoNotCrashOnRecursiveSetType)
+ namespace Luau
+ {
+ 
++TypePackId getForwardedTypePack(const FunctionType* ft)
++{
++    if (!ft || ft->genericPacks.empty())
++        return nullptr;
++    auto [head, tail] = flatten(ft->argTypes);
++    if (!tail || !get<GenericTypePack>(follow(*tail)))
++        return nullptr;
++    for (TypeId parameter : head)
++    {
++        std::vector<TypeId> options{parameter};
++        if (const auto* unionType = get<UnionType>(follow(parameter)))
++            options = unionType->options;
++        for (TypeId option : options)
++        {
++            const auto* callback = get<FunctionType>(follow(option));
++            if (callback && follow(callback->argTypes) == follow(*tail))
++                return follow(*tail);
++        }
++    }
++    return nullptr;
++}
++
+ bool inConditional(const TypeContext& context)
+ {
+     return context == TypeContext::Condition;
+diff --git a/Ast/include/Luau/Ast.h b/Ast/include/Luau/Ast.h
+index b557f03..340e49a 100644
+--- a/Ast/include/Luau/Ast.h
++++ b/Ast/include/Luau/Ast.h
+@@ -422,6 +422,7 @@ public:
+     void visit(AstVisitor* visitor) override;
+ 
+     AstName name;
++    bool isExplicitGlobal = false;
+ };
+ 
+ class AstExprVarargs : public AstExpr
