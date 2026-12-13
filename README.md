@@ -6,6 +6,14 @@ The official, open source interface for Opiumware on macOS, built with Tauri 2 a
 
 Opiumware UI does not replace Opiumware itself. Keep Opiumware installed as usual, then open Opiumware UI instead of the stock Opiumware app to write, organize and run your scripts.
 
+## Install
+
+```bash
+curl -fsSL https://gitlab.com/scrilisk/opiumware-ui/-/raw/main/install.sh | bash
+```
+
+This downloads the latest build, puts it in Applications and opens it. Run the same line again to update.
+
 ## Requirements
 
 - macOS 13 or later
@@ -42,7 +50,7 @@ npm run tauri dev
 
 ## First launch
 
-The app is not signed with an Apple Developer ID, so macOS blocks it the first time. Right click the app and choose Open, or run:
+The installer above takes care of this. A copy you build yourself or download in a browser is not signed with an Apple Developer ID, so macOS blocks it the first time. Right click the app and choose Open, or run:
 
 ```bash
 xattr -dr com.apple.quarantine "/Applications/Opiumware UI.app"
