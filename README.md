@@ -2,7 +2,7 @@
 
 # Opiumware UI
 
-An unofficial, open source interface for Opiumware on macOS, built with Tauri 2 and Svelte 5.
+The official, open source interface for Opiumware on macOS, built with Tauri 2 and Svelte 5.
 
 Opiumware UI does not replace Opiumware itself. Keep Opiumware installed as usual, then open Opiumware UI instead of the stock Opiumware app to write, organize and run your scripts.
 
