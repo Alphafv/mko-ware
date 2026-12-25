@@ -161,7 +161,7 @@
     function jumpSettingsSection(sectionId) {
         var el = document.getElementById(sectionId);
         if (el && typeof el.scrollIntoView === 'function') {
-            el.            scrollIntoView({ behavior: reduceMotionEnabled() ? 'auto' : 'smooth', block: 'start' });
+            el.scrollIntoView({ behavior: reduceMotionEnabled() ? 'auto' : 'smooth', block: 'start' });
         }
     }
 
@@ -1249,23 +1249,28 @@
     /* ---------- Roblox version card (talks to the Mko ware helper on 127.0.0.1:38474) ---------- */
     var ROBLOX_HELPER_URL = 'http://127.0.0.1:38474';
     var robloxInFlight = false;
+    var robloxConfirm = false;
+    var robloxConfirmTimer = null;
 
     async function robloxFetch(path, method) {
         method = method || 'GET';
         var url = ROBLOX_HELPER_URL + path;
+        var options = { method: method };
+        if (method === 'POST') options.headers = { 'X-Mko-Ware': '1' };
         try {
             if (typeof tauriHttp !== 'undefined' && tauriHttp && typeof tauriHttp.fetch === 'function') {
-                var response = await tauriHttp.fetch(url, { method: method });
+                var response = await tauriHttp.fetch(url, options);
                 if (!response.ok) throw new Error('Mko ware helper returned HTTP ' + response.status);
                 return response.data;
             }
         } catch (_tauriError) { /* the plain fetch below is tried next */ }
-        var res = await fetch(url, { method: method, cache: 'no-store' });
+        var res = await fetch(url, { method: method, headers: options.headers || undefined, cache: 'no-store' });
         if (!res.ok) throw new Error('Mko ware helper returned HTTP ' + res.status);
         return await res.json();
     }
 
     function applyRobloxUi(status) {
+        if (robloxConfirm && !(status && status.updating)) return;
         var installed = status && status.installed ? String(status.installed) : '';
         var latest = status && status.latest ? String(status.latest) : '';
         setText('robloxInstalledVersion', installed || 'Not installed');
@@ -1287,11 +1292,11 @@
             cls = 'on';
         } else {
             label = 'Update available';
-            text = 'Roblox ' + latest + ' is the newest version. Installed: ' + installed + '. Click "Update Roblox" to install it.';
+            text = 'Roblox ' + latest + ' is the newest version. Installed: ' + installed + '. "Update Roblox" quits Roblox and installs the official newest Roblox. Opiumware may need an update afterwards (opiumwa.re).';
         }
         if (status && status.updating) {
             label = 'Updating';
-            text = 'Installing the newest Roblox. Roblox quits and reopens during the update.';
+            text = 'Installing the newest official Roblox. Roblox quits and reopens during the update.';
             cls = 'off';
         } else if (status && status.lastResult) {
             if (status.lastResult.ok) {
@@ -1342,15 +1347,37 @@
         void refreshRoblox(true);
     }
 
+    function resetRobloxConfirm() {
+        robloxConfirm = false;
+        if (robloxConfirmTimer) { clearTimeout(robloxConfirmTimer); robloxConfirmTimer = null; }
+        var btn = document.getElementById('robloxUpdateButton');
+        if (btn) btn.textContent = 'Update Roblox';
+    }
+
     async function updateRoblox() {
         var btn = document.getElementById('robloxUpdateButton');
         if (btn && btn.disabled) return;
+        if (!robloxConfirm) {
+            // First click only asks: updating installs official Roblox and can stop the executor until Opiumware updates.
+            robloxConfirm = true;
+            if (btn) btn.textContent = 'Confirm update';
+            var pill = document.getElementById('robloxStatusPill');
+            if (pill) {
+                pill.classList.remove('on', 'off', 'err');
+                pill.classList.add('off');
+            }
+            setText('robloxStatusLabel', 'Confirm update');
+            setText('robloxStatusText', 'Click "Confirm update" again to start. Roblox quits and the newest official Roblox is installed. Opiumware and Mko ware only work with the Roblox build they were installed with: scripts may stop working after a Roblox update until Opiumware updates (opiumwa.re).');
+            robloxConfirmTimer = setTimeout(function () { resetRobloxConfirm(); void refreshRoblox(false); }, 9000);
+            return;
+        }
+        resetRobloxConfirm();
         try {
             var res = await robloxFetch('/update-roblox', 'POST');
             if (res && res.started === false) {
                 if (typeof showToast === 'function') showToast(res.message || 'A Roblox update is already running.', 'info');
             } else if (typeof showToast === 'function') {
-                showToast('Roblox update started. The newest Roblox will be installed.', 'info');
+                showToast('Roblox update started. Roblox quits and the newest official Roblox will be installed.', 'info');
             }
         } catch (_err) {
             if (typeof showToast === 'function') showToast('Could not start the Roblox update. Is the Mko ware helper running?', 'error');

@@ -38,11 +38,11 @@ OPIUMWARE_BIN="$OPIUMWARE_APP/Contents/MacOS/Opiumware"
 [ -x "$OPIUMWARE_BIN" ] || die "Opiumware is not installed at $OPIUMWARE_APP. Install Opiumware first (official installer: curl -fsSL opiumwa.re | bash), then run the Mko ware installer again."
 
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/mko-ware-build.XXXXXX")"
-OUT_GIVEN=0
-if [ -n "$OUT" ]; then OUT_GIVEN=1; else OUT="$STAGE/app"; fi
+if [ -z "$OUT" ]; then
+    if [ "$INSTALL" = 1 ]; then OUT="$STAGE/app"; else OUT="$PWD/build"; fi
+fi
 cleanup() {
     if [ "$KEEP" = 1 ]; then return; fi
-    if [ "$INSTALL" != 1 ] && [ "$OUT_GIVEN" = 0 ]; then return; fi
     rm -rf "$STAGE"
 }
 trap cleanup EXIT

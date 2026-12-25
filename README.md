@@ -38,19 +38,19 @@ curl -fsSL https://raw.githubusercontent.com/Alphafv/mko-ware/main/uninstall.sh 
 
 This removes `Mko ware.app`, the Mko ware helper and Mko ware settings. `Opiumware.app` and your scripts in `~/Opiumware` stay.
 
-## Roblox: always the newest version
+## Roblox version check and update
 
-- **Settings → Roblox** shows the Roblox version installed on this Mac and the newest Roblox release for macOS. The Mko ware helper asks the official endpoint `https://clientsettingscdn.roblox.com/v2/client-version/MacPlayer` and reads the installed version from `/Applications/Roblox.app`.
-- **Update Roblox** quits Roblox, downloads the official `Roblox.dmg` from `https://setup.rbxcdn.com/mac/Roblox.dmg`, checks Roblox's code signature (Team ID `2CFABCH843`) and runs Roblox's installer. It installs the newest Roblox from Roblox.
-- The installer always downloads the newest Mko ware kit release.
-- Opiumware only works with the Roblox build it was installed with. After a Roblox update, Opiumware (and then Mko ware) may need an update too: run the official Opiumware installer and then the Mko ware installer again.
+- **Settings → Roblox** shows the Roblox version installed on this Mac and the newest Roblox release for macOS. The Mko ware helper asks the official endpoint `https://clientsettingscdn.roblox.com/v2/client-version/MacPlayer` and reads the installed version from `/Applications/Roblox.app`. If the installed version is the same as or newer than the newest release, the card shows **Up to date**.
+- **Update Roblox** asks for a second click to confirm. It then quits Roblox, downloads the official `Roblox.dmg` from `https://setup.rbxcdn.com/mac/Roblox.dmg`, checks Roblox's code signature (Team ID `2CFABCH843`), runs Roblox's installer and finally checks that the installed version now matches the newest release.
+- **Update Roblox installs the official Roblox from Roblox, not a modified build.** Opiumware only works with the Roblox build it was installed with. After a Roblox update, scripts may stop working until Opiumware supports the new Roblox build: run the official Opiumware installer (`curl -fsSL opiumwa.re | bash`) or your `update-opiumware.sh`, then run the Mko ware installer again. The Roblox card and the confirmation text say this too.
+- The Mko ware installer always downloads the newest Mko ware kit release.
 
 ## What is in this repository
 
 | Path | Purpose |
 | --- | --- |
-| `ui/` | Mko ware interface: `ui_body.html` (layout and texts), `ui.css` (Apple Dark look), `ui.js` (MCP, Roblox card, window title) |
-| `tools/build.sh` | Builds `Mko ware.app` from the installed Opiumware |
+| `ui/` | Mko ware interface: `ui_body.html` (layout and texts), `ui.css` (Apple Dark look), `ui.js` (interface logic: MCP card, Roblox card, themes and backdrops, script tree sync, window title) |
+| `tools/build.sh` | Builds `Mko ware.app` from the installed Opiumware (`bash tools/build.sh` puts it in `./build`, `--install` installs it) |
 | `tools/build_ui.js` | Composes the interface with the engine JS, rebrands engine texts, pads brotli to the exact embedded asset size |
 | `tools/patch_binary.js`, `tools/asset.js` | Finds the embedded `/index.html` asset and replaces it at the same byte length |
 | `helper/mko-ware-helper.js` | Local helper on 127.0.0.1:38474: Roblox version check and update |
@@ -60,7 +60,9 @@ This removes `Mko ware.app`, the Mko ware helper and Mko ware settings. `Opiumwa
 ## How it works
 
 - Opiumware is a Tauri app. Its whole interface is one brotli stream inside the binary (`/index.html`). The build extracts the engine JavaScript from it, puts the Mko ware interface around it, and writes the result back at exactly the same length, so the asset table of the binary stays valid. The patched copy becomes `Mko ware.app` with a new Info.plist, the Mko ware icon and an ad-hoc signature.
-- The helper runs as a per-user LaunchAgent (`com.alphafv.mkoware.helper`) and only listens on `127.0.0.1:38474`. Log: `/tmp/mko-ware-helper.log`.
+- Creating a new script from the editor stores it in `~/Opiumware/workspace` by default (the engine JS gets a small patch for this). Engine texts are rebranded to Mko ware and Mko AI; paths, identifiers and protocol names stay unchanged.
+- The build depends on anchors inside the Opiumware binary (the embedded interface, the `saveFile` call and `OPIUMWARE_HOME_DIRNAME` in the engine JS). If a future Opiumware update moves one of them, the build stops with a message naming the missing anchor, and the kit needs an update for the new Opiumware version.
+- The helper runs as a per-user LaunchAgent (`com.alphafv.mkoware.helper`) and only listens on `127.0.0.1:38474`. It answers the Mko ware app (`Origin: tauri://localhost`) and local tools without an Origin header; other web pages get `403`. `POST /update-roblox` also needs the header `X-Mko-Ware: 1`. Log: `/tmp/mko-ware-helper.log`.
 - Scripts stay in `~/Opiumware` (`workspace`, `autoexec`, `editor.json`), shared with Opiumware.
 
 ## Credits
