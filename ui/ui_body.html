@@ -1,0 +1,1011 @@
+<div class="app-container">
+    <!-- Title Bar -->
+    <header class="title-bar" data-tauri-drag-region>
+        <span class="title-drag" data-tauri-drag-region></span>
+        <div class="title-brand" data-tauri-drag-region>
+            <span class="title-logo"></span>
+            <span>Mko ware</span>
+        </div>
+        <div class="window-title" id="window-title">Mko ware</div>
+        <div class="title-right">
+            <button class="title-chip" id="mcpTitleChip" type="button" onclick="openMcpSettings()" title="Open MCP settings">
+                <span class="dot"></span><span id="mcpTitleChipLabel">MCP</span>
+            </button>
+        </div>
+    </header>
+
+    <div class="workspace">
+        <!-- Activity Bar -->
+        <nav class="activity-bar">
+            <div class="activity-icon" id="act-explorer" onclick="switchView('explorer')" title="Explorer" aria-label="Explorer"><i class="fas fa-folder"></i></div>
+            <div class="activity-icon" id="act-search" onclick="switchView('search')" title="Search" aria-label="Search"><i class="fas fa-magnifying-glass"></i></div>
+            <div class="activity-icon" id="act-scripthub" onclick="switchView('scripthub')" title="Script Hub" aria-label="Script Hub"><i class="fas fa-book-atlas"></i></div>
+            <div class="activity-icon" id="act-roblox" onclick="switchView('roblox')" title="Servers" aria-label="Roblox Servers"><i class="fas fa-network-wired"></i></div>
+            <div class="activity-icon" id="act-roblox-accounts" onclick="switchView('roblox-accounts')" title="Account Manager" aria-label="Account Manager"><i class="fas fa-user-shield"></i></div>
+            <div class="spacer"></div>
+            <div class="activity-icon" id="act-terminal" onclick="toggleBottomPanel()" title="Terminal" aria-label="Terminal"><i class="fas fa-terminal"></i></div>
+            <div class="activity-icon" id="act-settings" onclick="switchView('settings')" title="Settings" aria-label="Settings"><i class="fas fa-gear"></i></div>
+        </nav>
+
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar" style="display:none;">
+            <div class="sidebar-header">
+                <span id="sidebar-title">Explorer</span>
+                <div class="actions">
+                    <i class="fas fa-chevron-left" onclick="toggleSidebar()" title="Toggle Sidebar"></i>
+                    <i class="fas fa-ellipsis-h" onclick="showSidebarOptions(event)" title="Options"></i>
+                </div>
+            </div>
+            <div class="sidebar-content">
+                <!-- Search Bar (only visible in Search view) -->
+                <div class="sidebar-search" id="sidebar-search" style="display:none;">
+                    <div class="search-options">
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="searchModeContent" onchange="triggerSearch()">
+                            <span class="slider"></span>
+                        </label>
+                        <label for="searchModeContent">Search in files</label>
+                    </div>
+                    <div class="search-input-wrapper">
+                        <input type="text" id="searchInput" placeholder="Type to search..." onkeyup="handleSearch()">
+                        <div class="refresh-btn" onclick="refreshSearch()" title="Refresh Search"><i class="fas fa-sync-alt"></i></div>
+                    </div>
+                </div>
+
+                <!-- Loading Indicator -->
+                <div id="tree-loading" class="tree-loading" style="display:none;">
+                    <div class="loading-spinner"></div>
+                    <span id="loading-text"></span>
+                </div>
+
+                <!-- Tree Container -->
+                <div class="file-tree" id="fileTree"></div>
+
+                <div class="dex-shell" id="dex-shell" style="display:none;">
+                    <div class="dex-toolbar">
+                        <div class="dex-status-row" id="dex-status-row" data-level="info">
+                            <span class="dex-status-dot" aria-hidden="true"></span>
+                            <div class="dex-status-copy">
+                                <span class="dex-status-text" id="dex-status-text">External Dex not attached.</span>
+                                <span class="dex-status-meta" id="dex-status-meta">Attach to a Roblox instance to load the live game tree.</span>
+                            </div>
+                        </div>
+                        <div class="dex-actions">
+                            <button class="dex-action-btn primary" id="dex-attach-btn" type="button" onclick="attachDexBridge()"><i class="fas fa-plug"></i><span>Attach</span></button>
+                            <button class="dex-action-btn" id="dex-refresh-btn" type="button" onclick="refreshDexSnapshot()"><i class="fas fa-rotate"></i><span>Refresh</span></button>
+                        </div>
+                    </div>
+                    <div class="dex-tree-wrap"><div class="dex-tree" id="dexTree"></div></div>
+                    <div class="dex-inspector" id="dexInspector"></div>
+                </div>
+
+                <div class="opiumware-ai-shell" id="opiumware-ai-shell" style="display:none;">
+                    <div class="opiumware-ai-chat" id="opiumware-ai-chat"></div>
+                    <div class="opiumware-ai-composer">
+                        <textarea id="opiumware-ai-input" class="opiumware-ai-input" placeholder="Ask Mko AI anything" spellcheck="false"></textarea>
+                        <div class="opiumware-ai-composer-actions">
+                            <div class="opiumware-ai-composer-buttons">
+                                <button class="opiumware-ai-send-btn" id="opiumware-ai-send-btn" type="button" aria-label="Send message" title="Send"><i class="fas fa-paper-plane"></i><span>Send</span></button>
+                                <button class="opiumware-ai-clear-btn" id="opiumware-ai-clear-btn" type="button" aria-label="Clear all" title="Clear all"><i class="fas fa-eraser"></i><span>Clear All</span></button>
+                                <button class="opiumware-ai-memory-btn" id="opiumware-ai-clear-memory-btn" type="button" aria-label="Clear memory" title="Clear memory"><i class="fas fa-brain"></i><span>Clear Memory</span></button>
+                            </div>
+                        </div>
+                        <div class="opiumware-ai-progress" id="opiumware-ai-progress" hidden>
+                            <div class="opiumware-ai-progress-track"><div class="opiumware-ai-progress-fill" id="opiumware-ai-progress-fill"></div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+        <div id="sidebar-resizer" class="sidebar-resizer" style="display:none;"></div>
+
+        <!-- Editor -->
+        <main class="editor-container">
+            <div class="editor-tabs" id="tabsBar">
+                <div class="tabs-list-wrap">
+                    <div class="tabs-list" id="tabsContainer"></div>
+                </div>
+                <div class="tabs-actions">
+                    <button class="tabs-action-btn execute-icon-btn" id="executeTabButton" onclick="executeActiveTabFromHeader()" data-tooltip="Execute" aria-label="Execute"><i class="fas fa-play"></i></button>
+                    <button class="tabs-action-btn folder-quick-btn" id="openWorkspaceFolderButton" onclick="openDefaultWorkspaceFolder()" data-tooltip="Reveal Workspace" aria-label="Reveal Workspace Folder"><i class="fas fa-folder-open"></i></button>
+                    <button class="tabs-action-btn folder-quick-btn autoexec-btn" id="openAutoexecFolderButton" onclick="openDefaultAutoexecFolder()" data-tooltip="Reveal Auto Execute" aria-label="Reveal Autoexec Folder"><i class="fas fa-bolt"></i></button>
+                    <button class="tabs-action-btn roblox-icon-btn" id="launchRobloxButton" onclick="launchRoblox()" data-tooltip="Launch" aria-label="Launch"><img src="./assets/roblox.png" class="roblox-icon" alt="Roblox"></button>
+                </div>
+            </div>
+            <div id="monaco-container"></div>
+            <div id="console-view" class="console-view">
+                <div id="console-terminal-content" class="console-terminal">
+                    <div class="terminal-shell" id="editor-console-shell">
+                        <div id="editor-console-output" class="terminal-output" data-empty="true" data-empty-text="No current terminal messages."></div>
+                        <div class="terminal-input-row">
+                            <span id="editor-console-prompt" class="terminal-prompt">$</span>
+                            <input id="editor-console-command-input" class="terminal-command-input" type="text" placeholder="Type command" autocomplete="off" spellcheck="false">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Welcome Screen -->
+            <div id="editor-welcome">
+                <div class="welcome-card">
+                    <div class="welcome-brand">
+                        <div class="brand-mark"></div>
+                        <div>
+                            <h2>Mko ware</h2>
+                            <p>Mko ware — the Opiumware IDE, rebuilt | @norbyv1 &amp; @norbyv2</p>
+                        </div>
+                    </div>
+                    <div class="welcome-section-label">Quick Start</div>
+                    <div class="welcome-actions">
+                        <button class="secondary" onclick="pickFolder()"><i class="fas fa-folder"></i>Open Directory</button>
+                        <button class="secondary" onclick="pickFile()"><i class="fas fa-file"></i>Select File</button>
+                        <button class="secondary" onclick="createBlankTab()"><i class="fas fa-file-circle-plus"></i>New File</button>
+                        <button class="secondary" onclick="openScriptsFolder()"><i class="fas fa-book-atlas"></i>Scripts Folder</button>
+                    </div>
+                    <div class="welcome-meta">
+                        <div class="changelog-card" id="changelog-card">
+                            <div class="changelog-title"><i class="fas fa-stream" style="color: var(--accent-teal);"></i>Changelog</div>
+                            <div class="changelog-body">
+                                <div class="changelog-line"><span id="changelog-text">Loading...</span></div>
+                                <div class="changelog-break"></div>
+                                <div class="changelog-break"></div>
+                                <div class="changelog-line"><span class="changelog-label">Current</span><span id="changelog-current">Loading...</span></div>
+                                <div class="changelog-line"><span class="changelog-label">Supported</span><span id="changelog-supported">Loading...</span></div>
+                            </div>
+                            <div class="changelog-required" id="changelog-required" style="display:none;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Roblox Servers -->
+            <div id="roblox-page">
+                <div class="roblox-layout">
+                    <section class="roblox-panel">
+                        <div class="roblox-panel-header">
+                            <div class="roblox-panel-title"><i class="fas fa-network-wired"></i><span>Servers</span></div>
+                        </div>
+                        <div class="roblox-form">
+                            <div class="roblox-field">
+                                <label for="robloxPlaceInput"><i class="fas fa-location-dot"></i><span>Place ID</span></label>
+                                <div class="roblox-inline-row">
+                                    <input id="robloxPlaceInput" class="roblox-input" type="text" placeholder="Place ID" autocomplete="off" spellcheck="false">
+                                    <button class="panel-action-btn" id="robloxJoinPlaceButton" type="button"><i class="fas fa-location-arrow"></i><span>Teleport</span></button>
+                                </div>
+                            </div>
+                            <div class="roblox-field">
+                                <label for="robloxJobInput"><i class="fas fa-fingerprint"></i><span>Job ID</span></label>
+                                <div class="roblox-inline-row">
+                                    <input id="robloxJobInput" class="roblox-input" type="text" placeholder="Job ID" autocomplete="off" spellcheck="false">
+                                    <button class="panel-action-btn" id="robloxJoinJobButton" type="button"><i class="fas fa-location-arrow"></i><span>Teleport</span></button>
+                                </div>
+                            </div>
+                            <div class="roblox-grid-2">
+                                <div class="roblox-field">
+                                    <label for="robloxSortOrder"><i class="fas fa-arrow-down-wide-short"></i><span>Server order</span></label>
+                                    <select id="robloxSortOrder" class="roblox-select">
+                                        <option value="Asc" selected>Ascending</option>
+                                        <option value="Desc">Descending</option>
+                                    </select>
+                                </div>
+                                <div class="roblox-field">
+                                    <label for="robloxPageLimitInput"><i class="fas fa-list-ol"></i><span>Servers per page</span></label>
+                                    <select id="robloxPageLimitInput" class="roblox-select">
+                                        <option value="10" selected>10</option>
+                                        <option value="25">25</option>
+                                        <option value="50">50</option>
+                                        <option value="100">100</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="roblox-field">
+                                <label class="roblox-range-label" for="robloxPingLimitInput">
+                                    <span class="roblox-label-main"><i class="fas fa-signal"></i><span>Max ping</span></span>
+                                    <span class="roblox-range-value" id="robloxPingLimitValue">Any</span>
+                                </label>
+                                <input id="robloxPingLimitInput" class="roblox-range" type="range" min="50" max="500" step="10" value="500">
+                            </div>
+                            <label class="roblox-check-row roblox-check-card">
+                                <input id="robloxExcludeFullInput" class="roblox-check-input" type="checkbox" checked>
+                                <span class="roblox-custom-check" aria-hidden="true"><i class="fas fa-check"></i></span>
+                                <span>Skip full servers</span>
+                            </label>
+                            <div class="roblox-actions">
+                                <button class="panel-action-btn primary" id="robloxLoadServersButton" type="button"><i class="fas fa-list"></i><span>Load Servers</span></button>
+                                <button class="panel-action-btn" id="robloxClearServersButton" type="button"><i class="fas fa-trash"></i><span>Clear</span></button>
+                            </div>
+                            <div class="roblox-status" id="robloxServerStatus"></div>
+                        </div>
+                    </section>
+
+                    <section class="roblox-panel">
+                        <div class="roblox-panel-header">
+                            <div class="roblox-panel-title"><i class="fas fa-tower-broadcast"></i><span id="robloxServerCount">Server List</span></div>
+                            <div class="roblox-pagination">
+                                <button class="panel-icon-btn" id="robloxPrevPageButton" type="button" title="Previous Page" aria-label="Previous Page"><i class="fas fa-arrow-left"></i></button>
+                                <button class="panel-icon-btn" id="robloxNextPageButton" type="button" title="Next Page" aria-label="Next Page"><i class="fas fa-arrow-right"></i></button>
+                            </div>
+                        </div>
+                        <div class="roblox-server-list" id="robloxServerList">
+                            <div class="panel-empty">Load a place to see public servers.</div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
+            <!-- Roblox Accounts -->
+            <div id="roblox-accounts-page">
+                <div class="roblox-layout">
+                    <section class="roblox-panel">
+                        <div class="roblox-panel-header">
+                            <div class="roblox-panel-title"><i class="fas fa-user-shield"></i><span>Account Manager</span></div>
+                        </div>
+                        <div class="roblox-form">
+                            <div class="roblox-account-card">
+                                <div class="roblox-field">
+                                    <label for="robloxAccountProfileInput"><i class="fas fa-cookie"></i><span>Cookie</span></label>
+                                    <div class="roblox-inline-row">
+                                        <input id="robloxAccountProfileInput" class="roblox-input" type="text" placeholder=".ROBLOSECURITY cookie" autocomplete="off" spellcheck="false">
+                                        <button class="panel-action-btn" id="robloxAddAccountProfileButton" type="button"><i class="fas fa-plus"></i><span>Add</span></button>
+                                    </div>
+                                </div>
+                                <div class="roblox-account-form-grid">
+                                    <div class="roblox-field">
+                                        <label for="robloxAccountSortSelect"><i class="fas fa-arrow-down-wide-short"></i><span>Sort</span></label>
+                                        <select id="robloxAccountSortSelect" class="roblox-select">
+                                            <option value="recent" selected>Recently added</option>
+                                            <option value="lastLaunch">Recently launched</option>
+                                            <option value="nameAsc">A to Z</option>
+                                            <option value="nameDesc">Z to A</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="roblox-account-list" id="robloxAccountProfileList"></div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="roblox-panel">
+                        <div class="roblox-panel-header">
+                            <div class="roblox-panel-title"><i class="fas fa-layer-group"></i><span>Selected Account</span></div>
+                        </div>
+                        <div class="roblox-form">
+                            <div class="roblox-account-card">
+                                <div class="roblox-account-title" id="robloxAccountDetailTitle" hidden><i class="fas fa-user"></i><span>Profile Details</span></div>
+                                <div class="roblox-account-detail empty" id="robloxAccountDetail">
+                                    <div class="roblox-account-empty-state"><span>Select an account first.</span></div>
+                                </div>
+                                <div class="roblox-actions roblox-account-detail-actions" id="robloxAccountDetailActions" hidden>
+                                    <button class="panel-action-btn primary" id="robloxDetailLaunchButton" type="button"><i class="fas fa-play"></i><span>Launch</span></button>
+                                    <button class="panel-action-btn" id="robloxEditCookieButton" type="button"><i class="fas fa-key"></i><span>Edit Cookie</span></button>
+                                    <button class="panel-action-btn" id="robloxRemoveProfileButton" type="button"><i class="fas fa-trash"></i><span>Remove</span></button>
+                                </div>
+                                <div class="roblox-status" id="robloxMultiStatus"></div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
+            <!-- Script Hub -->
+            <div id="scripthub-page">
+                <div class="scripthub-layout">
+                    <section class="scripthub-panel">
+                        <div class="scripthub-panel-header">
+                            <div class="scripthub-panel-title"><i class="fas fa-sliders"></i><span>Script Filters</span></div>
+                        </div>
+                        <form class="scripthub-form" id="scriptHubSearchForm">
+                            <div class="scripthub-field">
+                                <label for="scriptHubQueryInput"><i class="fas fa-magnifying-glass"></i><span>Search</span></label>
+                                <input id="scriptHubQueryInput" class="scripthub-input" type="search" placeholder="Game or script name" autocomplete="off" spellcheck="false">
+                            </div>
+                            <div class="scripthub-field">
+                                <label for="scriptHubProviderSelect"><i class="fas fa-database"></i><span>Provider</span></label>
+                                <select id="scriptHubProviderSelect" class="scripthub-select">
+                                    <option value="all" selected>All</option>
+                                    <option value="scriptblox">ScriptBlox</option>
+                                    <option value="rscripts">RScripts</option>
+                                </select>
+                            </div>
+                            <div class="scripthub-field">
+                                <label for="scriptHubSortSelect"><i class="fas fa-arrow-down-wide-short"></i><span>Sort by</span></label>
+                                <select id="scriptHubSortSelect" class="scripthub-select">
+                                    <option value="latest" selected>Recently updated</option>
+                                    <option value="newest">Newest submissions</option>
+                                    <option value="oldest">Oldest submissions</option>
+                                    <option value="views">Most viewed</option>
+                                    <option value="likes">Most liked</option>
+                                    <option value="dislikes">Most disliked</option>
+                                </select>
+                            </div>
+                            <div class="scripthub-section-label"><i class="fas fa-filter"></i><span>Filters</span></div>
+                            <div class="scripthub-filter-grid">
+                                <label class="scripthub-check-row"><input id="scriptHubFreeOnlyInput" type="checkbox" checked><span class="scripthub-custom-check" aria-hidden="true"><i class="fas fa-check"></i></span><span>Free</span></label>
+                                <label class="scripthub-check-row"><input id="scriptHubUnpatchedInput" type="checkbox" checked><span class="scripthub-custom-check" aria-hidden="true"><i class="fas fa-check"></i></span><span>Working</span></label>
+                                <label class="scripthub-check-row"><input id="scriptHubKeylessInput" type="checkbox"><span class="scripthub-custom-check" aria-hidden="true"><i class="fas fa-check"></i></span><span>Keyless</span></label>
+                                <label class="scripthub-check-row"><input id="scriptHubVerifiedInput" type="checkbox"><span class="scripthub-custom-check" aria-hidden="true"><i class="fas fa-check"></i></span><span>Verified</span></label>
+                                <label class="scripthub-check-row"><input id="scriptHubUniversalInput" type="checkbox"><span class="scripthub-custom-check" aria-hidden="true"><i class="fas fa-check"></i></span><span>Universal</span></label>
+                                <label class="scripthub-check-row"><input id="scriptHubMobileInput" type="checkbox"><span class="scripthub-custom-check" aria-hidden="true"><i class="fas fa-check"></i></span><span>Mobile</span></label>
+                            </div>
+                            <div class="scripthub-actions">
+                                <button class="panel-action-btn primary" id="scriptHubSearchButton" type="submit"><i class="fas fa-search"></i><span>Search</span></button>
+                                <button class="panel-action-btn" id="scriptHubClearButton" type="button"><i class="fas fa-rotate-left"></i><span>Reset</span></button>
+                            </div>
+                            <div class="scripthub-status" id="scriptHubStatus"></div>
+                        </form>
+                    </section>
+
+                    <section class="scripthub-panel">
+                        <div class="scripthub-panel-header">
+                            <div class="scripthub-panel-title"><i class="fas fa-book-atlas"></i><span id="scriptHubResultCount">Scripts</span></div>
+                            <div class="scripthub-pagination">
+                                <button class="panel-icon-btn" id="scriptHubPrevButton" type="button" title="Previous Page" aria-label="Previous Page"><i class="fas fa-arrow-left"></i></button>
+                                <span class="scripthub-page-label" id="scriptHubPageLabel">Page 1</span>
+                                <button class="panel-icon-btn" id="scriptHubNextButton" type="button" title="Next Page" aria-label="Next Page"><i class="fas fa-arrow-right"></i></button>
+                            </div>
+                        </div>
+                        <div class="scripthub-provider-errors" id="scriptHubProviderErrors"></div>
+                        <div class="scripthub-result-list" id="scriptHubResultList">
+                            <div class="panel-empty">Open Script Hub to load scripts.</div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
+            <!-- Settings Page -->
+            <div id="settings-page">
+                <div class="settings-hero">
+                    <div class="settings-header">
+                        <h1>Settings</h1>
+                        <p class="settings-subtitle">Mko ware on macOS — tuned for Roblox scripting.</p>
+                    </div>
+                    <div class="settings-nav">
+                        <button class="settings-nav-btn" type="button" onclick="jumpSettingsSection('settings-section-app')">Application</button>
+                        <button class="settings-nav-btn primary" type="button" onclick="jumpSettingsSection('settings-section-mcp')">MCP</button>
+                        <button class="settings-nav-btn" type="button" onclick="jumpSettingsSection('settings-section-roblox')">Roblox</button>
+                        <button class="settings-nav-btn" type="button" onclick="jumpSettingsSection('settings-section-executor')">Executor</button>
+                        <button class="settings-nav-btn" type="button" onclick="jumpSettingsSection('settings-section-editor')">Editor</button>
+                    </div>
+                </div>
+
+                <!-- Application Settings -->
+                <div class="settings-section" id="settings-section-app">
+                    <div class="settings-section-title"><i class="fas fa-window-maximize"></i> Application</div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Always on Top</span>
+                            <span class="settings-desc">Keep the Mko ware window above other windows.</span>
+                        </div>
+                        <div class="settings-control">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingTopMost" onchange="toggleTopMost()">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Appearance</span>
+                            <span class="settings-desc">25 themes, each with its own palette, glow and wallpaper. Accent Color below can override a theme's signature color.</span>
+                        </div>
+                        <div class="settings-control">
+                            <select id="settingTheme" onchange="applyTheme()">
+                                <option value="modern-dark">Apple Dark (Default)</option>
+                                <option value="midnight">Midnight Navy</option>
+                                <option value="ocean">Deep Ocean</option>
+                                <option value="forest">Emerald Forest</option>
+                                <option value="violet">Royal Violet</option>
+                                <option value="sakura">Sakura Dusk</option>
+                                <option value="sunset">Sunset Drive</option>
+                                <option value="mocha">Mocha</option>
+                                <option value="nord">Nord</option>
+                                <option value="dracula">Dracula</option>
+                                <option value="opium-glass">Liquid Glass</option>
+                                <option value="opium-black">True Black</option>
+                                <option value="opium-neon">Neon Drift</option>
+                                <option value="opium-ember">Ember Dusk</option>
+                                <option value="cyber">Cyberpunk</option>
+                                <option value="hacker">Terminal Green</option>
+                                <option value="mono">Monochrome</option>
+                                <option value="vs">Apple Light</option>
+                                <option value="paper">Paper Light</option>
+                                <option value="solarized">Solarized Light</option>
+                                <option value="rose">Blush Light</option>
+                                <option value="mint">Mint Light</option>
+                                <option value="sky">Sky Light</option>
+                                <option value="sand">Sand Light</option>
+                                <option value="lavender">Lavender Light</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Live Background</span>
+                            <span class="settings-desc">Animated scene or a looping video behind the interface. Works with every theme.</span>
+                        </div>
+                        <div class="settings-control">
+                            <select id="settingBackdrop" onchange="applyBackdrop()">
+                                <option value="none">None</option>
+                                <option value="aurora">Aurora Flow</option>
+                                <option value="ocean">Ocean Waves</option>
+                                <option value="stars">Starfield</option>
+                                <option value="matrix">Matrix Rain</option>
+                                <option value="embers">Embers</option>
+                                <option value="synth">Synthwave Grid</option>
+                                <option value="video">Video / Anime…</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="settings-row" id="backdropVideoRow" hidden>
+                        <div class="settings-info">
+                            <span class="settings-label">Video Source</span>
+                            <span class="settings-desc">Choose an MP4, WebM or MOV file, or paste a direct video link.</span>
+                        </div>
+                        <div class="settings-control backdrop-video-controls">
+                            <input type="text" id="backdropVideoInput" placeholder="https://.../clip.mp4" spellcheck="false" autocomplete="off">
+                            <button type="button" class="settings-action-btn ghost" id="backdropVideoPick" title="Choose a video file">File</button>
+                            <button type="button" class="settings-action-btn" id="backdropVideoApply">Apply</button>
+                        </div>
+                    </div>
+
+                    <div class="settings-row" id="backdropAnimeRow" hidden>
+                        <div class="settings-info">
+                            <span class="settings-label">Anime Backgrounds</span>
+                            <span class="settings-desc" id="backdropAnimeDesc">Loading anime wallpapers…</span>
+                        </div>
+                        <div class="bd-grid" id="backdropAnimeGrid"></div>
+                    </div>
+
+                    <div class="settings-row" id="backdropDimRow" hidden>
+                        <div class="settings-info">
+                            <span class="settings-label">Backdrop Dim</span>
+                            <span class="settings-desc">Darken the background so text stays easy to read.</span>
+                        </div>
+                        <div class="settings-control backdrop-dim-controls">
+                            <input type="range" id="backdropDimInput" min="0" max="85" step="5" value="45" class="roblox-range" aria-label="Backdrop dim">
+                            <span class="roblox-range-value" id="backdropDimValue">45%</span>
+                        </div>
+                    </div>
+
+                    <div class="settings-row accent-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Accent Color</span>
+                            <span class="settings-desc">Color for active controls, focus rings and glows. Graphite uses the calm monochrome look.</span>
+                        </div>
+                        <div class="settings-control">
+                            <div class="accent-picker" id="accentPicker" role="radiogroup" aria-label="Accent color">
+                                <button type="button" class="accent-swatch" data-accent="blue" style="--sw: #0a84ff;" title="Blue" aria-label="Blue" role="radio" aria-checked="true"></button>
+                                <button type="button" class="accent-swatch" data-accent="graphite" style="--sw: #f4f4f6; --swc: #0d0d0f;" title="Graphite" aria-label="Graphite" role="radio" aria-checked="false"></button>
+                                <button type="button" class="accent-swatch" data-accent="purple" style="--sw: #bf5af2;" title="Purple" aria-label="Purple" role="radio" aria-checked="false"></button>
+                                <button type="button" class="accent-swatch" data-accent="pink" style="--sw: #ff375f;" title="Pink" aria-label="Pink" role="radio" aria-checked="false"></button>
+                                <button type="button" class="accent-swatch" data-accent="red" style="--sw: #ff453a;" title="Red" aria-label="Red" role="radio" aria-checked="false"></button>
+                                <button type="button" class="accent-swatch" data-accent="orange" style="--sw: #ff9f0a; --swc: #0d0d0f;" title="Orange" aria-label="Orange" role="radio" aria-checked="false"></button>
+                                <button type="button" class="accent-swatch" data-accent="yellow" style="--sw: #ffd60a; --swc: #0d0d0f;" title="Yellow" aria-label="Yellow" role="radio" aria-checked="false"></button>
+                                <button type="button" class="accent-swatch" data-accent="green" style="--sw: #30d158; --swc: #0d0d0f;" title="Green" aria-label="Green" role="radio" aria-checked="false"></button>
+                                <button type="button" class="accent-swatch" data-accent="teal" style="--sw: #40c8e0; --swc: #0d0d0f;" title="Teal" aria-label="Teal" role="radio" aria-checked="false"></button>
+                                <label class="accent-swatch accent-custom" id="accentCustomSwatch" role="radio" aria-checked="false" title="Custom color" style="--sw: conic-gradient(#ef4444, #f59e0b, #22c55e, #14b8a6, #3b82f6, #9333ea, #ec4899, #ef4444);">
+                                    <input type="color" id="accentCustomInput" aria-label="Custom accent color" value="#0a84ff">
+                                    <i class="fas fa-plus" aria-hidden="true"></i>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Reduce Motion</span>
+                            <span class="settings-desc">Turn off sliding and scaling animations across the interface.</span>
+                        </div>
+                        <div class="settings-control">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingReduceMotion">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Tooltips</span>
+                            <span class="settings-desc">Show hints for buttons when hovered (after 0.5 s).</span>
+                        </div>
+                        <div class="settings-control">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingTooltipsEnabled" checked onchange="toggleTooltipsSetting()">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                    <input type="checkbox" id="settingRobloxLogMonitorEnabled" hidden>
+                    <input type="checkbox" id="settingOpiumwareAiDocsEnabled" hidden checked>
+                </div>
+
+                <!-- MCP Settings -->
+                <div class="settings-section" id="settings-section-mcp">
+                    <div class="settings-section-title"><i class="fas fa-robot"></i> MCP (AI Agents)</div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">MCP Server</span>
+                            <span class="settings-desc">Let AI agents control Mko ware and Roblox, write and run scripts, and read the Roblox console. The server listens on 127.0.0.1 only and refuses requests while this switch is off.</span>
+                        </div>
+                        <div class="settings-control">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingMcpEnabled" onchange="toggleMcpSetting()">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">MCP Status</span>
+                            <span class="mcp-status-text" id="settingMcpStatus">Checking MCP helper...</span>
+                        </div>
+                        <div class="settings-control">
+                            <span class="mcp-status-pill" id="settingMcpState"><span class="dot"></span><span id="settingMcpStateLabel">Checking</span></span>
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Connection</span>
+                            <span class="settings-desc">Share these with your AI client. The endpoint works with any MCP client that supports Streamable HTTP; the stdio command works with clients that start a local process.</span>
+                        </div>
+                        <div class="settings-control settings-actions">
+                            <button class="settings-action-btn" type="button" onclick="copyMcpEndpoint()">Copy Endpoint</button>
+                            <button class="settings-action-btn ghost" type="button" onclick="copyMcpStdioCommand()">Copy Stdio Command</button>
+                        </div>
+                    </div>
+
+                    <div class="mcp-info-grid">
+                        <div class="mcp-info-card">
+                            <span class="mcp-info-title"><i class="fas fa-globe"></i> Endpoint</span>
+                            <span class="mcp-info-value" id="mcpInfoEndpoint">http://127.0.0.1:38473/mcp</span>
+                        </div>
+                        <div class="mcp-info-card">
+                            <span class="mcp-info-title"><i class="fas fa-terminal"></i> Stdio</span>
+                            <span class="mcp-info-value" title='node "$HOME/Opiumware/mcp/opiumware-mcp.js" stdio'>node "$HOME/Opiumware/mcp/opiumware-mcp.js" stdio</span>
+                        </div>
+                        <div class="mcp-info-card">
+                            <span class="mcp-info-title"><i class="fas fa-folder"></i> Scripts Folder</span>
+                            <span class="mcp-info-value" title="~/Opiumware/workspace">~/Opiumware/workspace</span>
+                        </div>
+                    </div>
+
+                    <div class="mcp-steps">
+                        <div class="mcp-step"><span class="mcp-step-num">1</span><span>Turn on <strong>MCP Server</strong>. The status pill turns green and shows the live endpoint.</span></div>
+                        <div class="mcp-step"><span class="mcp-step-num">2</span><span>Add the endpoint or the stdio command to your AI agent (Claude, Cursor, Codex, ...). 16 tools are available: status, Roblox launch/join/close, script write/read/list/delete, script execution, console read/clear, game info, logs and executor settings.</span></div>
+                        <div class="mcp-step"><span class="mcp-step-num">3</span><span>Scripts written by the agent land in <span class="mcp-code">~/Opiumware/workspace</span>. That is the shared scripts folder for Opiumware and Mko ware: it stays on disk when Opiumware is reinstalled, and files appear in the Explorer automatically.</span></div>
+                    </div>
+                </div>
+
+                <!-- Roblox Settings -->
+                <div class="settings-section" id="settings-section-roblox">
+                    <div class="settings-section-title"><i class="fas fa-cube"></i> Roblox</div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Roblox Version</span>
+                            <span class="settings-desc">Shows the Roblox version on this Mac and the newest Roblox release. "Update Roblox" installs the newest official Roblox from Roblox. After a Roblox update, Opiumware may need an update too (opiumwa.re) so scripts keep working.</span>
+                        </div>
+                        <div class="settings-control settings-actions">
+                            <button class="settings-action-btn ghost" type="button" onclick="checkRoblox()">Check</button>
+                            <button class="settings-action-btn" id="robloxUpdateButton" type="button" onclick="updateRoblox()">Update Roblox</button>
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Status</span>
+                            <span class="mcp-status-text" id="robloxStatusText">Checking Roblox versions...</span>
+                        </div>
+                        <div class="settings-control">
+                            <span class="mcp-status-pill" id="robloxStatusPill"><span class="dot"></span><span id="robloxStatusLabel">Checking</span></span>
+                        </div>
+                    </div>
+
+                    <div class="mcp-info-grid">
+                        <div class="mcp-info-card">
+                            <span class="mcp-info-title"><i class="fas fa-desktop"></i> Installed</span>
+                            <span class="mcp-info-value" id="robloxInstalledVersion">—</span>
+                        </div>
+                        <div class="mcp-info-card">
+                            <span class="mcp-info-title"><i class="fas fa-cloud-arrow-down"></i> Newest</span>
+                            <span class="mcp-info-value" id="robloxLatestVersion">—</span>
+                        </div>
+                        <div class="mcp-info-card">
+                            <span class="mcp-info-title"><i class="fas fa-bolt"></i> Executor</span>
+                            <span class="mcp-info-value">Opiumware engine</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Executor Settings -->
+                <div class="settings-section" id="settings-section-executor">
+                    <div class="settings-section-title"><i class="fas fa-code"></i> Executor</div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Streamproof</span>
+                            <span class="settings-desc">Hide drawings from screen recordings.</span>
+                        </div>
+                        <div class="settings-control">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingExecutorStreamproof" onchange="toggleExecutorStreamproofSetting()">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Raknet Library</span>
+                            <span class="settings-desc">Enable the Raknet networking library.</span>
+                        </div>
+                        <div class="settings-control">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingExecutorRaknet" onchange="toggleExecutorRaknetSetting()">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Redirect Errors</span>
+                            <span class="settings-desc">Catches and redirects errors to rconsole.</span>
+                        </div>
+                        <div class="settings-control">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingExecutorRedirectErrors" onchange="toggleExecutorRedirectErrorsSetting()">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Editor Settings -->
+                <div class="settings-section" id="settings-section-editor">
+                    <div class="settings-section-title"><i class="fas fa-edit"></i> Editor</div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Editor Engine</span>
+                            <span class="settings-desc" id="settingEditorBackendDesc">Choose the editor backend.</span>
+                        </div>
+                        <div class="settings-control">
+                            <select id="settingEditorBackend" onchange="applyEditorBackendSetting()">
+                                <option value="auto">Auto</option>
+                                <option value="monaco">Monaco</option>
+                                <option value="ace">Ace</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Font Size</span>
+                            <span class="settings-desc">Controls the font size in pixels.</span>
+                        </div>
+                        <div class="settings-control">
+                            <input type="number" id="settingFontSize" value="14" min="10" max="32" onchange="applyEditorSettings()">
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Font Family</span>
+                            <span class="settings-desc">The font family used for code editing.</span>
+                        </div>
+                        <div class="settings-control">
+                            <select id="settingFontFamily" onchange="applyEditorSettings()">
+                                <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
+                                <option value="'Fira Code', monospace">Fira Code</option>
+                                <option value="'Cascadia Code', monospace">Cascadia Code</option>
+                                <option value="'Source Code Pro', monospace">Source Code Pro</option>
+                                <option value="'Courier New', monospace">Courier New</option>
+                                <option value="'Roboto Mono', monospace">Roboto Mono</option>
+                                <option value="'Inconsolata', monospace">Inconsolata</option>
+                                <option value="'Ubuntu Mono', monospace">Ubuntu Mono</option>
+                                <option value="'Anonymous Pro', monospace">Anonymous Pro</option>
+                                <option value="'IBM Plex Mono', monospace">IBM Plex Mono</option>
+                                <option value="monospace">System Monospace</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Line Numbers</span>
+                            <span class="settings-desc">Show line numbers in the gutter.</span>
+                        </div>
+                        <div class="settings-control">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingLineNumbers" checked onchange="applyEditorSettings()">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Word Wrap</span>
+                            <span class="settings-desc">Wrap long lines of code.</span>
+                        </div>
+                        <div class="settings-control">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingWordWrap" checked onchange="applyEditorSettings()">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Minimap</span>
+                            <span class="settings-desc">Show the code minimap on the right.</span>
+                        </div>
+                        <div class="settings-control">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingMinimap" onchange="applyEditorSettings()">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Luau LSP</span>
+                            <span class="settings-desc">Enable Luau diagnostics (for .lua files).</span>
+                        </div>
+                        <div class="settings-control">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingLuauLspEnabled" checked onchange="toggleLuauLspChecking()">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-info">
+                            <span class="settings-label">Intellisense</span>
+                            <span class="settings-desc">Enable editor suggestions.</span>
+                        </div>
+                        <div class="settings-control">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingIntellisenseEnabled" checked onchange="toggleIntellisenseSetting()">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bottom Panel -->
+            <div class="bottom-panel" id="bottomPanel">
+                <div id="bottom-panel-resizer" class="bottom-panel-resizer" title="Resize Panel"></div>
+                <div class="panel-header">
+                    <div class="panel-tabs">
+                        <div class="panel-tab active" data-panel-target="terminal" onclick="switchPanelTab('terminal')">Console</div>
+                        <div class="panel-tab" data-panel-target="console" onclick="switchPanelTab('console')">Terminal</div>
+                        <div class="panel-tab" data-panel-target="rconsole" onclick="switchPanelTab('rconsole')">RConsole</div>
+                        <div class="panel-tab" data-panel-target="problems" onclick="switchPanelTab('problems')">Problems</div>
+                    </div>
+                    <div class="panel-controls">
+                        <i class="fas fa-copy" id="panelCopyButton" role="button" tabindex="0" title="Copy Output" aria-label="Copy Output"></i>
+                        <i class="fas fa-arrow-down" id="panelJumpButton" role="button" tabindex="0" title="Jump to Latest" aria-label="Jump to Latest"></i>
+                        <i class="fas fa-trash" onclick="clearTerminal()" title="Clear Output"></i>
+                        <i class="fas fa-chevron-down" onclick="toggleBottomPanel()" title="Toggle Panel"></i>
+                    </div>
+                </div>
+                <div class="panel-content">
+                    <div id="terminal-content" class="tab-content active">
+                        <div class="terminal-shell" id="terminal-shell">
+                            <div id="terminal-output" class="terminal-output" data-empty="true" data-empty-text="No current console messages."></div>
+                        </div>
+                    </div>
+                    <div id="console-content" class="tab-content">
+                        <div class="terminal-shell" id="panel-console-shell">
+                            <div id="panel-console-output" class="terminal-output" data-empty="true" data-empty-text="zsh shell:"></div>
+                            <div class="terminal-input-row">
+                                <span id="panel-console-prompt" class="terminal-prompt">$</span>
+                                <input id="panel-console-command-input" class="terminal-command-input" type="text" placeholder="Type command" autocomplete="off" spellcheck="false">
+                            </div>
+                        </div>
+                    </div>
+                    <div id="rconsole-content" class="tab-content">
+                        <div class="terminal-shell" id="panel-rconsole-shell">
+                            <div id="panel-rconsole-output" class="terminal-output" data-empty="true" data-empty-text="No current messages."></div>
+                        </div>
+                    </div>
+                    <div id="problems-content" class="tab-content">
+                        <div class="problems-empty">No problems have been detected in the workspace.</div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<!-- Legacy Settings Modal (kept for app code compatibility) -->
+<div class="modal-overlay" id="settingsModal">
+    <div class="modal">
+        <div class="modal-header"><span>Settings</span><i class="fas fa-times" onclick="closeSettings()"></i></div>
+        <div class="modal-body">
+            <div class="setting-row"><label>Font Size</label><input type="number" id="legacySettingFontSize" value="14" min="10" max="30"></div>
+            <div class="setting-row"><label>Font Family</label>
+                <select id="legacySettingFontFamily">
+                    <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
+                    <option value="'Fira Code', monospace">Fira Code</option>
+                    <option value="'Cascadia Code', monospace">Cascadia Code</option>
+                    <option value="'Source Code Pro', monospace">Source Code Pro</option>
+                    <option value="'Courier New', monospace">Courier New</option>
+                    <option value="'Roboto Mono', monospace">Roboto Mono</option>
+                    <option value="'Inconsolata', monospace">Inconsolata</option>
+                    <option value="'Ubuntu Mono', monospace">Ubuntu Mono</option>
+                    <option value="'Anonymous Pro', monospace">Anonymous Pro</option>
+                    <option value="'IBM Plex Mono', monospace">IBM Plex Mono</option>
+                    <option value="monospace">System Monospace</option>
+                </select>
+            </div>
+            <div class="setting-row"><label>Editor Theme</label>
+                <select id="legacySettingTheme">
+                    <option value="modern-dark">Apple Dark</option>
+                    <option value="vs">Apple Light</option>
+                </select>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeSettings()">Close</button>
+            <button class="btn btn-primary" onclick="saveSettings()">Apply</button>
+        </div>
+    </div>
+</div>
+
+<!-- Confirm Dialog -->
+<div class="modal-overlay" id="confirmOverlay">
+    <div class="dialog-box confirm-dialog">
+        <div class="dialog-header">
+            <span class="dialog-title"><i class="fas fa-exclamation-triangle"></i> Confirm Action</span>
+            <i class="fas fa-times" onclick="closeConfirmDialog()"></i>
+        </div>
+        <div class="dialog-body">
+            <p>Are you sure you want to <span class="confirm-danger-text">delete</span> this item?</p>
+            <small>This action cannot be undone.</small>
+            <div class="dialog-warning"><i class="fas fa-skull-crossbones"></i> Deleted items cannot be recovered.</div>
+        </div>
+        <div class="dialog-footer">
+            <button class="btn btn-secondary" onclick="closeConfirmDialog()">Cancel</button>
+            <button class="btn btn-danger" id="confirmDialogYesBtn">Delete</button>
+        </div>
+    </div>
+</div>
+
+<!-- Unsaved Changes Dialog -->
+<div class="modal-overlay" id="unsavedOverlay">
+    <div class="dialog-box confirm-dialog">
+        <div class="dialog-header">
+            <span class="dialog-title"><i class="fas fa-circle-exclamation"></i> Unsaved Changes</span>
+            <i class="fas fa-times" onclick="closeUnsavedDialog()"></i>
+        </div>
+        <div class="dialog-body">
+            <p>Do you want to save the changes you made to <strong id="unsavedFileName">file</strong>?</p>
+            <small>Your changes will be lost if you don't save them.</small>
+        </div>
+        <div class="dialog-footer">
+            <button class="btn btn-secondary" onclick="handleUnsavedAction('dontsave')">Don't Save</button>
+            <button class="btn btn-primary" onclick="handleUnsavedAction('save')">Save</button>
+        </div>
+    </div>
+</div>
+
+<!-- Binary File Warning Dialog -->
+<div class="modal-overlay" id="binaryOverlay">
+    <div class="dialog-box confirm-dialog">
+        <div class="dialog-header">
+            <span class="dialog-title"><i class="fas fa-triangle-exclamation"></i> File Not Displayed</span>
+            <i class="fas fa-times" onclick="closeBinaryDialog()"></i>
+        </div>
+        <div class="dialog-body">
+            <p>The file is not displayed in the text editor because it is either binary or uses an unsupported text encoding.</p>
+            <small>You can still open it, but the contents may be unreadable.</small>
+        </div>
+        <div class="dialog-footer">
+            <button class="btn btn-secondary" onclick="closeBinaryDialog()">Cancel</button>
+            <button class="btn btn-primary" id="binaryDialogContinueBtn">Continue Anyway</button>
+        </div>
+    </div>
+</div>
+
+<!-- Input Dialog -->
+<div class="modal-overlay" id="inputModalOverlay">
+    <div class="dialog-box input-dialog">
+        <div class="dialog-header">
+            <h3 id="inputDialogTitle" class="dialog-title"><i class="fas fa-pen"></i> <span>Rename</span></h3>
+            <i class="fas fa-times" onclick="cancelInputDialog()"></i>
+        </div>
+        <div class="dialog-body">
+            <div class="input-group">
+                <label id="inputDialogLabel" for="modalPromptInput">Enter new name:</label>
+                <input type="text" id="modalPromptInput" autocomplete="off">
+            </div>
+            <div id="inputDialogHelper" class="dialog-info" style="display:none;"></div>
+        </div>
+        <div class="dialog-footer">
+            <button class="btn btn-secondary" id="inputDialogCancelBtn">Cancel</button>
+            <button class="btn btn-primary" id="inputDialogConfirmBtn">OK</button>
+        </div>
+    </div>
+</div>
+
+<!-- Execute Target Dialog -->
+<div class="modal-overlay" id="executeTargetOverlay">
+    <div class="dialog-box execute-target-dialog">
+        <div class="dialog-header">
+            <span class="dialog-title"><i class="fas fa-display"></i> Select Roblox Instance</span>
+            <i class="fas fa-times" onclick="closeExecuteTargetDialog()"></i>
+        </div>
+        <div class="dialog-body">
+            <p id="executeTargetMessage">Multiple instances detected. Choose where to execute this file.</p>
+            <div id="executeTargetList" class="execute-target-list"></div>
+            <p id="executeTargetHint" class="execute-target-note"></p>
+        </div>
+        <div class="dialog-footer">
+            <button class="btn btn-secondary" onclick="closeExecuteTargetDialog()">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<!-- Command Palette -->
+<div class="modal-overlay" id="commandPalette">
+    <div class="command-palette">
+        <div class="command-search-row">
+            <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+            <input id="commandInput" class="command-input" type="text" placeholder="Type a command..." autocomplete="off">
+        </div>
+        <div id="commandList" class="command-list"></div>
+        <div class="command-footer" aria-hidden="true">
+            <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
+            <span><kbd>↵</kbd> Run</span>
+            <span><kbd>esc</kbd> Close</span>
+        </div>
+    </div>
+</div>
+
+<!-- Context Menu -->
+<div id="context-menu">
+    <div class="ctx-item" onclick="handleCtxAction('reveal')" id="ctx-reveal"><i class="fas fa-external-link-alt"></i> Reveal in Explorer</div>
+    <div class="ctx-item" onclick="handleCtxAction('revealFinder')" id="ctx-reveal-finder"><i class="fas fa-folder-open"></i> Reveal in Finder</div>
+    <div class="ctx-divider" id="ctx-reveal-divider"></div>
+    <div class="ctx-item" onclick="handleCtxAction('execute')" id="ctx-execute"><i class="fas fa-play"></i> <span id="ctx-execute-label">Execute File</span></div>
+    <div class="ctx-item" onclick="handleCtxAction('autoexecute')" id="ctx-autoexecute"><i class="fas fa-bolt"></i> <span id="ctx-autoexecute-label">Enable Auto Execute</span></div>
+    <div class="ctx-item" onclick="handleCtxAction('rename')" id="ctx-rename"><i class="fas fa-i-cursor"></i> <span id="ctx-rename-label">Rename</span></div>
+    <div class="ctx-item" onclick="handleCtxAction('delete')" id="ctx-delete"><i class="fas fa-trash"></i> <span id="ctx-delete-label">Delete</span></div>
+    <div class="ctx-divider" id="ctx-edit-divider"></div>
+    <div class="ctx-item" onclick="handleCtxAction('copy')" id="ctx-copy"><i class="fas fa-copy"></i> Copy Path</div>
+    <div class="ctx-item" onclick="handleCtxAction('newfile')" id="ctx-newfile"><i class="fas fa-file-medical"></i> New File</div>
+    <div class="ctx-item" onclick="handleCtxAction('newfolder')" id="ctx-newfolder"><i class="fas fa-folder-plus"></i> New Folder</div>
+    <div class="ctx-divider" id="ctx-tab-divider" style="display:none;"></div>
+    <div class="ctx-item" onclick="handleCtxAction('closetab')" id="ctx-closetab" style="display:none;"><i class="fas fa-times"></i> Close Tab</div>
+    <div class="ctx-item" onclick="handleCtxAction('closeothers')" id="ctx-closeothers" style="display:none;"><i class="fas fa-ellipsis-h"></i> Close Others</div>
+    <div class="ctx-item" onclick="handleCtxAction('closeall')" id="ctx-closeall" style="display:none;"><i class="fas fa-layer-group"></i> Close All Tabs</div>
+</div>
+
+<!-- Sidebar Options Menu -->
+<div id="sidebar-options-menu" style="display: none;">
+    <div class="ctx-item" onclick="createNewInRoot('file')"><i class="fas fa-file-medical"></i> New File</div>
+    <div class="ctx-item" onclick="createNewInRoot('folder')"><i class="fas fa-folder-plus"></i> New Folder</div>
+    <div class="ctx-divider"></div>
+    <div class="ctx-item" onclick="refreshWorkspace()"><i class="fas fa-sync-alt"></i> Refresh Workspace</div>
+    <div class="ctx-item" onclick="openScriptsFolder()"><i class="fas fa-book-atlas"></i> Open Scripts Folder</div>
+    <div class="ctx-item" id="sidebar-close-workspace" onclick="closeWorkspace()"><i class="fas fa-folder-minus"></i> Close Workspace</div>
+    <div class="ctx-divider"></div>
+    <div class="ctx-item" onclick="collapseAll()"><i class="fas fa-compress-alt"></i> Collapse All Folders</div>
+</div>
+
+<div id="toast-container"></div>

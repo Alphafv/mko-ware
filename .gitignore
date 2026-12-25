@@ -1,8 +1,11 @@
-node_modules
-dist
-src-tauri/target
-src-tauri/gen
 .DS_Store
 .freebuff
 .cloud-attachments
 install opiumware .bash
+build/
+*.zip
+Mko ware.app/
+ui/index.final.html
+ui/index.final.br
+ui/index.composed.html
+ui/build-info.json
