@@ -1,4 +1,4 @@
-import { api, win, dock, type BackgroundInfo, type BackgroundSlot, type Client, type ConsoleEntry, type CustomTheme, type Json, type SystemCaps, type UserInfo } from "./api";
+import { api, win, dock, type BackgroundInfo, type BackgroundSlot, type Client, type ConsoleEntry, type CustomTheme, type Json, type RobloxInfo, type SystemCaps, type UserInfo } from "./api";
 import { combine, scripts } from "./opium";
 import { homeImage, type HomeImageId } from "./home-art";
 import { motion, systemReducedMotion, onSystemMotionChange } from "./motion";
@@ -122,7 +122,7 @@ const defaults: Settings = {
 const STARTER = `local Players = game:GetService("Players")
 local player = Players.LocalPlayer
 
-print("Hello, " .. player.Name .. ". Opiumware is running.")
+print("Hello, " .. player.Name .. ". Mko ware is running.")
 `;
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -168,6 +168,7 @@ class AppState {
   ready = $state(false);
   resolvedTheme = $state<string>("midnight");
   caps = $state<SystemCaps>({ os: "", glass: false, limp: false, arch: "" });
+  robloxVersion = $state<RobloxInfo | null>(null);
   executing = $state(false);
   lastRun = $state<{ ok: boolean; at: number } | null>(null);
   fsTick = $state(0);
@@ -402,7 +403,7 @@ export async function setOpium(patch: Json) {
   try {
     app.opium = await api.saveOpiumSettings(patch);
   } catch (error) {
-    toast("error", "Could not save Opiumware settings", (error as Error).message);
+    toast("error", "Could not save Mko ware settings", (error as Error).message);
   }
   if (("fpsCapEnabled" in patch || "fpsCap" in patch) && app.attached) {
     await silent(scripts.fps(app.fpsUnlocked, app.fpsCap));
@@ -487,14 +488,14 @@ function noPorts() {
   api.notify("No ports found", "If this keeps happening, open Settings and run Fix No Ports Found.").catch(() => {});
 }
 
-export type FixId = "no-ports" | "launch";
+export type FixId = "no-ports" | "update-roblox" | "launch";
 export type FixState = { status: "idle" | "running" | "done" | "failed"; step: string | null; last: string | null };
 
 export const FIXES: { id: FixId; title: string; blurb: string; confirm: string; action: string; done: string; steps: { id: string; label: string }[] }[] = [
   {
     id: "no-ports",
     title: "Fix No Ports Found",
-    blurb: "Reinstalls Roblox when no port is found.",
+    blurb: "Reinstalls the newest Roblox when no port is found.",
     confirm: "Roblox will quit.",
     action: "Quit and fix",
     done: "Roblox reinstalled. Open it with Opiumware.",
@@ -504,6 +505,20 @@ export const FIXES: { id: FixId; title: string; blurb: string; confirm: string; 
       { id: "caches", label: "Clear Roblox caches" },
       { id: "download", label: "Download Roblox" },
       { id: "verify", label: "Verify signature" },
+      { id: "install", label: "Finish the installer" },
+    ],
+  },
+  {
+    id: "update-roblox",
+    title: "Update Roblox",
+    blurb: "Installs the newest Roblox version from Roblox.",
+    confirm: "Roblox will quit.",
+    action: "Update Roblox",
+    done: "The newest Roblox version is installed. Open it with Opiumware.",
+    steps: [
+      { id: "quit", label: "Quit Roblox" },
+      { id: "download", label: "Download the newest Roblox" },
+      { id: "verify", label: "Verify the signature" },
       { id: "install", label: "Finish the installer" },
     ],
   },
@@ -525,6 +540,7 @@ export const FIXES: { id: FixId; title: string; blurb: string; confirm: string; 
 
 export const fixes = $state<Record<FixId, FixState>>({
   "no-ports": { status: "idle", step: null, last: null },
+  "update-roblox": { status: "idle", step: null, last: null },
   launch: { status: "idle", step: null, last: null },
 });
 
@@ -572,6 +588,10 @@ export async function runFix(id: FixId) {
 
 export function resetFix(id: FixId) {
   fixes[id] = { status: "idle", step: null, last: null };
+}
+
+export async function refreshRoblox() {
+  app.robloxVersion = await api.robloxInfo().catch(() => ({ installed: null, latest: null, upToDate: false }));
 }
 
 export function clearHistory() {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { getVersion } from "@tauri-apps/api/app";
-  import { app, setSetting, setOpium, toast, clearConsole, loadTheme, copyThemeFormat, showPane, THEMES, TEXTURES, FIXES, fixes, fixBusy, runFix, resetFix, type ThemeId, type FixId, type SettingsPane } from "../lib/state.svelte";
+  import { app, setSetting, setOpium, toast, clearConsole, loadTheme, copyThemeFormat, showPane, refreshRoblox, THEMES, TEXTURES, FIXES, fixes, fixBusy, runFix, resetFix, type ThemeId, type FixId, type SettingsPane } from "../lib/state.svelte";
   import { api, inTauri, type BackgroundSlot } from "../lib/api";
   import { scripts } from "../lib/opium";
   import type { IconName } from "../lib/icons";
@@ -34,6 +34,7 @@
 
   onMount(() => {
     if (inTauri) getVersion().then((value) => (version = value)).catch(() => {});
+    refreshRoblox();
   });
 
   const chip = $derived(app.caps.arch === "aarch64" ? "Apple Silicon" : app.caps.arch === "x86_64" ? "Intel" : app.caps.arch || "Unknown");
@@ -86,6 +87,7 @@
   }
 
   const opium = $derived(app.opium);
+  const robloxNote = $derived(!app.robloxVersion ? "Checking Roblox…" : app.robloxVersion.upToDate ? "Up to date" : app.robloxVersion.latest ? "Update available" : "Could not check");
 
   const SECTIONS: { id: SettingsPane; label: string; icon: IconName }[] = [
     { id: "appearance", label: "Appearance", icon: "theme" },
@@ -434,8 +436,31 @@
             </div>
           {:else if app.pane === "roblox"}
             <div class="duo">
+              <div class="stack">
               <div class="group">
-                <h2>Opiumware</h2>
+                <h2>Roblox</h2>
+                <section class="card">
+                  <div class="row">
+                    <span class="label">Installed version</span>
+                    <span class="value">{app.robloxVersion?.installed ?? "Not installed"}</span>
+                  </div>
+                  <div class="row">
+                    <span class="label">Newest version</span>
+                    <span class="value">{app.robloxVersion?.latest ?? "Unknown"}</span>
+                  </div>
+                  <div class="row">
+                    <span class="label">{robloxNote}</span>
+                    <button class="text-btn" onclick={() => refreshRoblox()}>Check</button>
+                  </div>
+                  {#if app.robloxVersion && !app.robloxVersion.upToDate && app.robloxVersion.latest}
+                    <div class="row">
+                      <span class="label quiet">Use Fixes → Update Roblox to install the newest version.</span>
+                    </div>
+                  {/if}
+                </section>
+              </div>
+              <div class="group">
+                <h2>Mko ware</h2>
                 <section class="card">
                   {#if opium}
                     <div class="row">
@@ -481,6 +506,7 @@
                   {/if}
                 </section>
               </div>
+              </div>
               <div class="stack">
                 <div class="group">
                   <h2>In game</h2>
@@ -522,7 +548,7 @@
                 <section class="fix" aria-labelledby={`fix-title-${meta.id}`} use:smoothHeight>
                   <div class="fix-inner">
                     <div class="fix-head">
-                      <span class="fix-icon"><Icon name={meta.id === "launch" ? "lock" : "unplug"} size={16} /></span>
+                      <span class="fix-icon"><Icon name={meta.id === "launch" ? "lock" : meta.id === "update-roblox" ? "roblox" : "unplug"} size={16} /></span>
                       <div class="fix-text">
                         <h2 class="fix-title" id={`fix-title-${meta.id}`}>{meta.title}</h2>
                         <p class="fix-blurb">{meta.blurb}</p>
@@ -589,7 +615,7 @@
                     <div><dt>System</dt><dd>{macos}</dd></div>
                     <div><dt>Chip</dt><dd>{chip}</dd></div>
                     <div><dt>Liquid Glass</dt><dd>{app.caps.glass ? "Available" : "Needs macOS 26"}</dd></div>
-                    <div><dt>Opiumware UI</dt><dd>{version}</dd></div>
+                    <div><dt>Mko ware</dt><dd>{version}</dd></div>
                   </dl>
                 </section>
               </div>

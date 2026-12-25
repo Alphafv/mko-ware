@@ -1,8 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 
-APP="Opiumware UI.app"
-URL="https://gitlab.com/scrilisk/opiumware-ui/-/raw/release/Opiumware-UI.zip"
+APP="Mko ware"
+BUNDLE="$APP.app"
+REPO="Alphafv/mko-ware"
+URL="https://github.com/$REPO/releases/latest/download/Mko-ware.zip"
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
   TTY=1
@@ -53,22 +55,25 @@ progress() {
 }
 
 ART=(
-  '▄▀▀▀▄  █▀▀▀▄  █  █   █  █▄ ▄█  █   █  ▄▀▀▀▄  █▀▀▀▄  █▀▀▀▀     █   █  █'
-  '█   █  █▄▄▄▀  █  █   █  █ ▀ █  █ ▄ █  █▄▄▄█  █▄▄▄▀  █▄▄▄      █   █  █'
-  '▀▄▄▄▀  █      █  ▀▄▄▄▀  █   █  █▀ ▀█  █   █  █  ▀▄  █▄▄▄▄     ▀▄▄▄▀  █'
+  '███╗   ███╗██╗  ██╗ ██████╗     ██╗    ██╗ █████╗ ██████╗ ███████╗'
+  '████╗ ████║██║ ██╔╝██╔═══██╗    ██║    ██║██╔══██╗██╔══██╗██╔════╝'
+  '██╔████╔██║█████╔╝ ██║   ██║    ██║ █╗ ██║███████║██████╔╝█████╗  '
+  '██║╚██╔╝██║██╔═██╗ ██║   ██║    ██║███╗██║██╔══██║██╔══██╗██╔══╝  '
+  '██║ ╚═╝ ██║██║  ██╗╚██████╔╝    ╚███╔███╔╝██║  ██║██║  ██║███████╗'
+  '╚═╝     ╚═╝╚═╝  ╚═╝ ╚═════╝      ╚══╝╚══╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝'
 )
 
 printf '\n'
-for i in 0 1 2; do
-  printf '  %s%s%s\n' "${SHADES[$i]}" "${ART[$i]}" "$RESET"
+for i in 0 1 2 3 4 5; do
+  printf '  %s%s%s\n' "${SHADES[$((i % 3))]}" "${ART[$i]}" "$RESET"
 done
-printf '\n'
+printf '  %sopen-source Roblox scripting interface for macOS%s\n\n' "$LABEL" "$RESET"
 
 if [ "$(uname -s)" != "Darwin" ]; then
-  fail "Opiumware UI only runs on macOS."
+  fail "Mko ware only runs on macOS."
 fi
 
-ZIP="$TMP/Opiumware-UI.zip"
+ZIP="$TMP/Mko-ware.zip"
 if [ "$TTY" = 1 ]; then
   printf '\033[?25l'
   TOTAL=$( { curl -fsSLI "$URL" 2>/dev/null || true; } | awk 'tolower($1) == "content-length:" { size = $2 + 0 } END { print size + 0 }')
@@ -78,34 +83,35 @@ if [ "$TTY" = 1 ]; then
     progress "$(stat -f%z "$ZIP" 2>/dev/null || echo 0)" "$TOTAL"
     sleep 0.1
   done
-  wait "$PID" || fail "Could not download Opiumware UI. Check your connection and try again."
+  wait "$PID" || fail "Could not download Mko ware. Check your connection and try again."
   SIZE=$(stat -f%z "$ZIP")
   progress "$SIZE" "$SIZE"
-  printf '\n'
+  printf '\n\n'
 else
-  step "Downloading" "Opiumware UI"
-  curl -fsSL "$URL" -o "$ZIP" || fail "Could not download Opiumware UI. Check your connection and try again."
+  step "Downloading" "Mko ware"
+  curl -fsSL "$URL" -o "$ZIP" || fail "Could not download Mko ware. Check your connection and try again."
 fi
 
 ditto -x -k "$ZIP" "$TMP" 2>/dev/null || fail "The download was damaged. Run the installer again."
-[ -d "$TMP/$APP" ] || fail "The download did not contain $APP."
+[ -d "$TMP/$BUNDLE" ] || fail "The download did not contain $BUNDLE."
 
 SUDO=""
 [ -w /Applications ] || SUDO="sudo"
 
-if pgrep -x opiumware-ui >/dev/null; then
-  osascript -e 'quit app "Opiumware UI"' >/dev/null 2>&1 || true
+if pgrep -x "mko-ware" >/dev/null; then
+  osascript -e 'quit app "Mko ware"' >/dev/null 2>&1 || true
   for i in $(seq 1 40); do
-    pgrep -x opiumware-ui >/dev/null || break
+    pgrep -x "mko-ware" >/dev/null || break
     sleep 0.25
   done
 fi
 
-step "Installing" "/Applications/$APP"
-$SUDO rm -rf "/Applications/$APP"
-$SUDO ditto "$TMP/$APP" "/Applications/$APP"
-$SUDO xattr -dr com.apple.quarantine "/Applications/$APP" 2>/dev/null || true
+step "Installing" "/Applications/$BUNDLE"
+$SUDO rm -rf "/Applications/$BUNDLE"
+$SUDO ditto "$TMP/$BUNDLE" "/Applications/$BUNDLE"
+$SUDO xattr -dr com.apple.quarantine "/Applications/$BUNDLE" 2>/dev/null || true
 
-step "Ready" "Opening Opiumware UI"
+step "Ready" "$APP"
+printf '  %sMko ware is the interface. Opiumware must be installed to run scripts.%s\n' "$LABEL" "$RESET"
 printf '\n'
-open "/Applications/$APP"
+open "/Applications/$BUNDLE"

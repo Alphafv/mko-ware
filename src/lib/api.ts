@@ -11,6 +11,7 @@ export type Root = { id: string; name: string; path: string; scriptsOnly: boolea
 export type Entry = { name: string; path: string; dir: boolean; size: number; modified: number };
 export type UserInfo = { username: string; fullName: string | null };
 export type SystemCaps = { os: string; glass: boolean; limp: boolean; arch: string };
+export type RobloxInfo = { installed: string | null; latest: string | null; upToDate: boolean };
 export type FixResult = { ok: boolean; code: number; last: string | null };
 export type FixLine = { id: string; line: string };
 export type Headshot = { id: number; url: string };
@@ -34,7 +35,7 @@ const mock = (() => {
   put(`${base}/autoexec`, true);
   put(`${base}/workspace`, true);
   put(`${base}/autoexec/anti-afk.lua`, false, 'local Players = game:GetService("Players")\nfor _, connection in getconnections(Players.LocalPlayer.Idled) do\n\tconnection:Disable()\nend\n', 90);
-  put(`${base}/Untitled.lua`, false, 'print("Hello from Opiumware")\n', 3);
+  put(`${base}/Untitled.lua`, false, 'print("Hello from Mko ware")\n', 3);
   put(`${base}/farm.lua`, false, 'local RunService = game:GetService("RunService")\n\nRunService.Heartbeat:Connect(function(dt)\n\tprint(dt)\nend)\n', 40);
   put(`${base}/teleport.lua`, false, 'queue_on_teleport([[print("rejoined")]])\n', 400);
   put(`${base}/workspace/Hub`, true, "", 800);
@@ -63,7 +64,7 @@ const mock = (() => {
     emitConsole([{ kind: "info", text: "Console connected" }], 320);
     emitConsole(
       [
-        { kind: "output", text: "Hello, you. Opiumware is running." },
+        { kind: "output", text: "Hello, you. Mko ware is running." },
         { kind: "output", text: "Loaded 14 modules in 0.21s" },
       ],
       900,
@@ -104,8 +105,9 @@ const mock = (() => {
     },
     userInfo: async (): Promise<UserInfo> => ({ username: "you", fullName: null }),
     caps: async (): Promise<SystemCaps> => ({ os: "web", glass: false, limp: false, arch: "aarch64" }),
+    robloxInfo: async (): Promise<RobloxInfo> => ({ installed: "0.748.0.7481526", latest: "0.751.0.7511605", upToDate: false }),
     quickFix: async (id: string): Promise<FixResult> => {
-      const steps = id === "launch" ? ["auth", "roblox", "opiumware", "sign"] : ["quit", "cleanup", "caches", "download", "verify", "install"];
+      const steps = id === "launch" ? ["auth", "roblox", "opiumware", "sign"] : id === "update-roblox" ? ["quit", "download", "verify", "install"] : ["quit", "cleanup", "caches", "download", "verify", "install"];
       for (const step of steps) {
         fixListeners.forEach((fn) => fn({ id, line: `step:${step}` }));
         await new Promise((r) => setTimeout(r, step === "install" ? 2600 : 1100));
@@ -259,6 +261,7 @@ export const api = {
   consolePort: () => call<number>("console_port", {}, async () => 38390),
   userInfo: () => call<UserInfo>("user_info", {}, mock.userInfo),
   caps: () => call<SystemCaps>("system_caps", {}, mock.caps),
+  robloxInfo: () => call<RobloxInfo>("roblox_info", {}, mock.robloxInfo),
   quickFix: (id: string) => call<FixResult>("quick_fix", { id }, () => mock.quickFix(id)),
   notify: (title: string, body: string) => call<void>("notify", { title, body }, async () => {}),
   headshots: (ids: number[]) => call<Headshot[]>("avatar_headshots", { ids }, async () => []),

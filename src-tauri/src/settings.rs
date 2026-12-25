@@ -5,7 +5,7 @@ use std::path::PathBuf;
 fn app_file() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(std::env::temp_dir)
-        .join("opiumware-ui")
+        .join("mko-ware")
         .join("settings.json")
 }
 

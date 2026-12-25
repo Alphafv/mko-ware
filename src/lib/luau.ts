@@ -331,7 +331,7 @@ const robloxGlobals = [
 const options: Completion[] = [
   ...luaKeywords.map((label) => ({ label, type: "keyword", boost: -1 })),
   ...robloxGlobals.map((label) => ({ label, type: "variable", detail: "luau" })),
-  ...opiumGlobals.map((label) => ({ label, type: "function", detail: "opiumware" })),
+  ...opiumGlobals.map((label) => ({ label, type: "function", detail: "Mko ware" })),
 ];
 
 const services = ["Players", "ReplicatedStorage", "RunService", "UserInputService", "TweenService", "Workspace", "Lighting", "HttpService", "TeleportService", "StarterGui", "CoreGui", "Debris", "SoundService", "MarketplaceService", "VirtualInputManager", "GuiService", "TextChatService"];

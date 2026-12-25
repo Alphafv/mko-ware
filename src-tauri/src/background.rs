@@ -28,7 +28,7 @@ pub struct Info {
 }
 
 fn dir() -> PathBuf {
-    dirs::config_dir().unwrap_or_else(std::env::temp_dir).join("opiumware-ui")
+    dirs::config_dir().unwrap_or_else(std::env::temp_dir).join("mko-ware")
 }
 
 pub fn kind(bytes: &[u8]) -> Option<&'static str> {

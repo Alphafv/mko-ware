@@ -49,7 +49,7 @@ fn resource(app: &AppHandle, name: &str) -> Option<PathBuf> {
 }
 
 fn workspace() -> PathBuf {
-    let path = dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("opiumware-ui").join("lsp");
+    let path = dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("mko-ware").join("lsp");
     let _ = std::fs::create_dir_all(&path);
     path
 }

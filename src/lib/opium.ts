@@ -163,7 +163,7 @@ export const scripts = {
   },
   identify() {
     return isolated(
-      `\tlocal name = (identifyexecutor and identifyexecutor()) or (getexecutorname and getexecutorname()) or "Opiumware"\n\tprint("Opiumware UI attached to " .. tostring(name))`,
+      `\tlocal name = (identifyexecutor and identifyexecutor()) or (getexecutorname and getexecutorname()) or "Mko ware"\n\tprint("Mko ware attached to " .. tostring(name))`,
     );
   },
 };

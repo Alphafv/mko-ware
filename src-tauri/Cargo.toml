@@ -1,11 +1,11 @@
 [package]
-name = "opiumware-ui"
-version = "0.1.0"
+name = "mko-ware"
+version = "1.0.0"
 edition = "2021"
 rust-version = "1.85"
 
 [lib]
-name = "opiumware_ui_lib"
+name = "mko_ware_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

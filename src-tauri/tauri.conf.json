@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Opiumware UI",
-  "version": "0.1.0",
-  "identifier": "dev.kodak.opiumware-ui",
+  "productName": "Mko ware",
+  "version": "1.0.0",
+  "identifier": "com.alphafv.mkoware",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:1420",
@@ -15,7 +15,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "Opiumware",
+        "title": "Mko ware",
         "width": 860,
         "height": 560,
         "minWidth": 680,

@@ -137,6 +137,72 @@ fn system_caps() -> SystemCaps {
     SystemCaps { os, glass, limp, arch: std::env::consts::ARCH.to_string() }
 }
 
+#[derive(serde::Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct RobloxInfo {
+    installed: Option<String>,
+    latest: Option<String>,
+    up_to_date: bool,
+}
+
+fn installed_roblox() -> Option<String> {
+    let out = std::process::Command::new("/usr/libexec/PlistBuddy")
+        .args(["-c", "Print :CFBundleShortVersionString", "/Applications/Roblox.app/Contents/Info.plist"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let version = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (!version.is_empty()).then_some(version)
+}
+
+fn latest_roblox() -> Result<String, String> {
+    let out = std::process::Command::new("/usr/bin/curl")
+        .args(["-fsSL", "--max-time", "8", "https://clientsettingscdn.roblox.com/v2/client-version/MacPlayer"])
+        .output()
+        .map_err(|error| error.to_string())?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    let reply: Value = serde_json::from_slice(&out.stdout).map_err(|error| error.to_string())?;
+    reply
+        .get("version")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .ok_or_else(|| "Roblox did not report a version".to_string())
+}
+
+fn roblox_versions(installed: Option<String>, latest: Result<String, String>) -> RobloxInfo {
+    let latest = latest.ok();
+    let up_to_date = matches!((&installed, &latest), (Some(now), Some(new)) if now == new);
+    RobloxInfo { installed, latest, up_to_date }
+}
+
+#[tauri::command]
+async fn roblox_info() -> RobloxInfo {
+    tauri::async_runtime::spawn_blocking(|| roblox_versions(installed_roblox(), latest_roblox()))
+        .await
+        .unwrap_or(RobloxInfo { installed: None, latest: None, up_to_date: false })
+}
+
+#[cfg(test)]
+mod roblox_tests {
+    use super::roblox_versions;
+
+    #[test]
+    fn compares_versions() {
+        let same = roblox_versions(Some("0.751.0.7511605".into()), Ok("0.751.0.7511605".into()));
+        assert!(same.up_to_date);
+        let older = roblox_versions(Some("0.748.0.7481526".into()), Ok("0.751.0.7511605".into()));
+        assert!(!older.up_to_date);
+        assert_eq!(older.latest.as_deref(), Some("0.751.0.7511605"));
+        let offline = roblox_versions(Some("0.748.0.7481526".into()), Err("offline".into()));
+        assert!(!offline.up_to_date);
+        assert!(offline.latest.is_none());
+    }
+}
+
 #[tauri::command]
 async fn quick_fix(app: AppHandle, id: String) -> Result<quickfix::FixResult, String> {
     tauri::async_runtime::spawn_blocking(move || quickfix::run(app, id))
@@ -427,8 +493,8 @@ pub fn run() {
             });
             if !compat::webkit_supported() {
                 compat::alert(
-                    "Opiumware needs a newer Safari",
-                    "Update Safari to 14.1 or later in Software Update, then open Opiumware again.",
+                    "Mko ware needs a newer Safari",
+                    "Update Safari to 14.1 or later in Software Update, then open Mko ware again.",
                 );
                 std::process::exit(0);
             }
@@ -504,10 +570,11 @@ pub fn run() {
             app_settings,
             save_app_settings,
             opium_settings,
-            save_opium_settings
+            save_opium_settings,
+            roblox_info
         ])
         .build(tauri::generate_context!())
-        .expect("error while running Opiumware UI")
+        .expect("error while running Mko ware")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 lsp::stop(app);

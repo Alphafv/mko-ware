@@ -30,6 +30,24 @@ echo "step:install"
 open -W "$app"; echo "Roblox installed"
 )"#;
 
+const UPDATE_ROBLOX: &str = r#"(
+set -e; set -o pipefail
+echo "step:quit"
+for p in RobloxPlayer RobloxPlayerBeta Roblox; do pkill -x "$p" 2>/dev/null || true; done
+sleep 2; ! pgrep -x 'Roblox|RobloxPlayer|RobloxPlayerBeta' >/dev/null || { echo "RobloxPlayer still open (quit it)"; exit 1; }
+echo "step:download"
+d="$(mktemp -d)"; mkdir "$d/m"
+trap 'hdiutil detach "$d/m" >/dev/null 2>&1 || true; rm -rf "$d"' EXIT
+curl -fsSL "https://setup.rbxcdn.com/mac/Roblox.dmg" -o "$d/Roblox.dmg"
+echo "step:verify"
+hdiutil attach -readonly -nobrowse -mountpoint "$d/m" "$d/Roblox.dmg" >/dev/null
+app="$(find "$d/m" -maxdepth 1 -name '*.app' -print -quit)"; [ -n "$app" ]
+codesign --verify --deep --strict "$app"
+codesign -dv "$app" 2>&1 | grep -q '^TeamIdentifier=2CFABCH843$'
+echo "step:install"
+open -W "$app"; echo "Latest Roblox installed"
+)"#;
+
 const LAUNCH: &str = r#"echo "step:roblox"
 /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Voice chat access'" /Applications/Roblox.app/Contents/Info.plist 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription 'Voice chat access'" /Applications/Roblox.app/Contents/Info.plist
 echo "step:opiumware"
@@ -54,6 +72,7 @@ pub struct FixResult {
 fn script(id: &str) -> Option<(&'static str, bool)> {
     match id {
         "no-ports" => Some((NO_PORTS, false)),
+        "update-roblox" => Some((UPDATE_ROBLOX, false)),
         "launch" => Some((LAUNCH, true)),
         _ => None,
     }
@@ -140,6 +159,12 @@ mod tests {
     #[test]
     fn script_parses() {
         let out = std::process::Command::new("/bin/bash").arg("-n").arg("-c").arg(super::NO_PORTS).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    }
+
+    #[test]
+    fn update_roblox_parses() {
+        let out = std::process::Command::new("/bin/bash").arg("-n").arg("-c").arg(super::UPDATE_ROBLOX).output().unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     }
 }
